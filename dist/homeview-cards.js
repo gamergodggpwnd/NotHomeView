@@ -7499,21 +7499,25 @@ const hvCookFetchPage = async (url, hass, ms) => {
       let text = ''; if (typeof body === 'string') text = body; else if (body && typeof body.content === 'string') text = body.content; else if (body && typeof body.body === 'string') text = body.body;
       if (status) return { ok: status >= 200 && status < 400, status, text }; if (text) return { ok: true, status: 200, text }; } catch (e) {} }
   return { ok: false, status: 0, text: '', noProxy: true }; };
+const hvCookDeadStatus = s => s === 404 || s === 410;
+const hvCookDnsFail = r => /enotfound|eai_again|getaddrinfo|nxdomain|err_name_not_resolved|err_name_resolution|dns[_\s-]?fail|name or service not known|nodename nor servname|temporary failure in name resolution/i.test(String((r && (r.text || r.error || r.msg || r.reason)) || ''));
 const hvCookResolveOne = async (recipe, hass, ms) => {
   const url = hvCookHttpUrl(recipe && recipe.url); const hit = url && hvCookPhotoCache.get(url); if (hit) return { live: hit.live, image: hit.image, noProxy: !!hit.noProxy };
   let live = url ? null : true, image = '', noProxy = false;
   if (url) { const r = await hvCookFetchPage(url, hass, ms);
     if (r.noProxy && !r.status) { live = null; noProxy = true; }
     else if (r.ok) { live = true; for (const cand of hvCookParsePageImages(r.text, url)) { if (await hvCookImgLoads(cand, Math.min(2500, ms))) { image = cand; break; } } }
-    else live = false; }
-  if (live !== false && !image) { const hint = recipe && (recipe.imageHint || recipe.image); const hu = hvCookHttpUrl(hint); if (hu && await hvCookImgLoads(hu, Math.min(2500, ms))) image = hu; }
+    else if (hvCookDeadStatus(r.status) || hvCookDnsFail(r)) live = false;
+    else live = null; }
+  if (!image) { const hint = recipe && (recipe.imageHint || recipe.image); const hu = hvCookHttpUrl(hint); if (hu && await hvCookImgLoads(hu, Math.min(2500, ms))) image = hu; }
   const out = { live, image, noProxy }; if (url) hvCookPhotoCache.set(url, out); return out; };
 const hvCookEnrich = (recipes, hass, onDone) => {
   const list = (recipes || []).slice(); if (!list.length) { onDone({ recipes: [], allDead: true, dropped: 0 }); return Promise.resolve(); }
   let settled = false; const t0 = Date.now(); const flags = list.map(() => ({ done: false, live: null, image: '' }));
   const finish = () => { if (settled) return; settled = true; const kept = []; let dropped = 0;
     list.forEach((r, i) => { const f = flags[i]; if (f.done && f.live === false) { dropped++; return; } kept.push(Object.assign({}, r, { image: (f.done && f.image) ? f.image : '' })); });
-    onDone({ recipes: kept, allDead: kept.length === 0, dropped }); };
+    if (!kept.length && list.length) { list.forEach((r, i) => { const f = flags[i]; kept.push(Object.assign({}, r, { image: (f.done && f.image) ? f.image : '' })); }); dropped = 0; }
+    onDone({ recipes: kept, allDead: false, dropped }); };
   const to = setTimeout(finish, HV_COOK_PHOTO_MS);
   return Promise.all(list.map((r, i) => Promise.resolve(hvCookResolveOne(r, hass, Math.max(300, HV_COOK_PHOTO_MS - (Date.now() - t0)))).then(v => { if (!settled) flags[i] = { done: true, live: v.live, image: v.image || '' }; }, () => { if (!settled) flags[i] = { done: true, live: null, image: '' }; }))).then(() => { clearTimeout(to); finish(); }); };
 // words that don't help to find a saved recipe ("under 30 minutes", "quick ... for dinner")
