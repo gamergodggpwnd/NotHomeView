@@ -7705,6 +7705,18 @@ ${dk} .sxc .sx-rc.saved{box-shadow:inset 0 0 0 2px var(--acc)}
  .sxc .sx-rc .rc-im{width:196px;height:auto;align-self:stretch;min-height:0}
  .sxc .sx-rc .rc-col{display:flex;flex-direction:column;flex:1;min-width:0}.sxc .sx-rc .rc-inf{display:block}.sxc .sx-rc .rc-ac{margin-top:auto;align-self:auto}
  .sxc .sx-rc h3{font-size:22px}.sxc .sx-rc .rc-mt{margin-top:10px}.sxc .sx-rc .rc-ds{margin-top:8px}
+}
+@media (max-width: 600px) {
+ .sxc .sx-rc{display:flex;flex-direction:column;gap:12px;padding:14px;min-width:0;max-width:100%}
+ .sxc .sx-rc .rc-im{width:100%;height:auto;aspect-ratio:16/9;align-self:stretch;flex:none;min-height:0;min-width:0;border-radius:14px}
+ .sxc .sx-rc .rc-col{display:flex;flex-direction:column;flex:none;width:100%;min-width:0}
+ .sxc .sx-rc .rc-inf{display:flex;flex-direction:column;min-width:0}
+ .sxc .sx-rc h3{font-size:20px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .sxc .sx-rc .rc-src{margin-top:6px;min-width:0}
+ .sxc .sx-rc .rc-mt{margin-top:8px;flex-wrap:wrap}
+ .sxc .sx-rc .rc-ds{margin-top:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .sxc .sx-rc .rc-ac{margin-top:10px;padding-top:0;width:100%;flex:none;align-self:stretch;display:flex;gap:8px}
+ .sxc .sx-bt{flex:1 1 0;min-width:0;font-size:15px;padding:0 8px}
 }`;
 const HV_COOK_SX_CSS = `
 .ck{--bgc:#f2f2f7;--acc:#3f3399;--onacc:#fff;--actbg:#cdc6ef;--actfg:#3f3399;--tile:#fff;--ink:#3c3c43;--ink2:rgba(60,60,67,.6);--ink3:rgba(60,60,67,.3);--sep:rgba(60,60,67,.12);--skel:rgba(60,60,67,.07);--warnbg:rgba(255,149,0,.16);--warnfg:#a15600;--ok:#34c759;--okt:#1f8a3a}
@@ -7832,6 +7844,10 @@ ${hvCookCardCss('.ck.dk')}
 @media (max-aspect-ratio: 4/5) and (max-width: 600px) {
  .sx .sx-hd h1{font-size:24px}
  .sx .sx-back{font-size:15px}
+}
+@media (max-width: 600px) {
+ .sx .sx-rg{grid-template-columns:1fr;grid-template-rows:none;grid-auto-rows:auto;flex:none;align-content:start}
+ .sx .sx-rg.many{grid-template-rows:none;grid-auto-rows:auto}
 }
 @media (prefers-reduced-motion:reduce){.sx .sx-spin,.sx .sx-bigorb svg{animation:none}}`;
 
