@@ -5638,7 +5638,9 @@ function hvSheet(o) { // o: { parent, launch() -> [els], label, bg, build(bd, fr
   setTimeout(() => dispatchEvent(new Event('hv-layout')), 60); setTimeout(() => dispatchEvent(new Event('hv-layout')), 560);
   const key = k => { if (k.key === 'Escape' && !sr.querySelector('homeview-room-picker') && !hvDialogOpen()) close(); };
   const dropGrab = () => { try { grab.removeEventListener('pointerdown', onGrabDown, { capture: true }); grab.removeEventListener('pointerup', onGrabUp, { capture: true }); grab.removeEventListener('dblclick', onGrabDbl); } catch (e) {} };
-  const close = () => { if (closed) return; closed = true; dropGrab(); removeEventListener('keydown', key); const dur = Math.max(0.2, 0.36 * (1 - dyNow / MAX()));
+  const close = () => { if (closed) return;
+    if (typeof o.beforeClose === 'function') { let keep = false; try { keep = o.beforeClose() === false; } catch (e) {} if (keep) { apply(0, true, 0.32); return; } }
+    closed = true; dropGrab(); removeEventListener('keydown', key); const dur = Math.max(0.2, 0.36 * (1 - dyNow / MAX()));
     apply(MAX(), true, dur); setTimeout(() => { for (const el of L()) { el.style.transition = ''; el.style.transform = ''; el.style.borderRadius = ''; el.style.transformOrigin = ''; }
       host.remove(); fabs.forEach(f => { f.style.visibility = ''; }); if (o.onClose) o.onClose(); }, dur * 1000 + 30); };
   sr.querySelector('.x').addEventListener('click', close); addEventListener('keydown', key);
@@ -6353,6 +6355,83 @@ const hvSayLeft = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.
 // one shared AudioContext, unlocked by a tap (the mic button / an app), so the alert can sound later without a new gesture
 const hvAudio = () => { try { if (!window.__hvAC) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; window.__hvAC = new C(); }
   if (window.__hvAC.state === 'suspended') window.__hvAC.resume().catch(() => {}); return window.__hvAC; } catch (e) { return null; } };
+// Cooking hands-free commands, and any other in-app listen: getUserMedia -> 16 kHz PCM -> assist_pipeline/run (stt only).
+// webkitSpeechRecognition is not used (it is missing in the iOS Home Assistant app's WKWebView).
+function hvCookHear(text) {
+  const t = String(text || '').toLowerCase().replace(/[^\w\s']/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  if (/\b(add|plus|another) (an? |one |1 |\d+ )?minutes?\b/.test(t) || t === 'add a minute' || t === 'add one minute' || t === 'add minute') {
+    let n = 1; const m = t.match(/\b(\d+)\s*minutes?\b/); if (m) n = Math.max(1, Math.min(60, Number(m[1])));
+    return { a: 'add', minutes: n };
+  }
+  if (/\b(resume|unpause|continue the timer)\b/.test(t)) return { a: 'resume' };
+  if (t === 'pause' || t === 'pause timer' || t === 'pause the timer' || /\b(hold on|hold the timer)\b/.test(t)) return { a: 'pause' };
+  if (t === 'back' || t === 'previous' || t === 'go back' || t === 'previous step' || t === 'last step' || t === 'back step') return { a: 'back' };
+  if (t === 'next' || t === 'next step' || t === 'continue' || t === 'done' || t === 'finish' || t === "that's it" || t === 'thats it') return { a: 'next' };
+  return null;
+}
+function hvSttListen(hass, opt) {
+  const o = opt || {}, onState = o.onState || (() => {}), onText = o.onText || (() => {}), onError = o.onError || (() => {});
+  let stopped = false, stream = o.stream || null, rec = null, unsub = null, hid = null, sentEnd = false, safety = 0;
+  const st = s => { if (!stopped) onState(s); };
+  const fail = (kind, msg) => { if (stopped) return; stop(); onError(kind, msg); };
+  const stop = () => { if (stopped) return; stopped = true; clearTimeout(safety);
+    try { rec && rec.finish && rec.finish(); } catch (e) {}
+    if (unsub) Promise.resolve(unsub).then(f => { if (typeof f === 'function') try { f(); } catch (e) {} }).catch(() => {});
+    if (stream && !o.keepStream) try { stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    stream = null; rec = null; };
+  const run = async () => {
+    const md = navigator.mediaDevices;
+    if (!window.isSecureContext || !md || !md.getUserMedia) { fail('unsupported', "This app can't use the microphone here (it needs HTTPS)."); return; }
+    const ac = hvAudio();
+    try { if (!stream) stream = await md.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); }
+    catch (e) { const n = e && e.name;
+      fail(n === 'NotAllowedError' || n === 'SecurityError' ? 'blocked' : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'nomike' : 'error',
+        n === 'NotAllowedError' || n === 'SecurityError' ? 'Microphone is blocked. On iPhone or iPad, open Settings → Home Assistant → Microphone and turn it on, then tap here to try again.'
+        : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'No microphone was found on this device.'
+        : "The microphone couldn't start (" + (e && e.message || n) + ').');
+      return; }
+    if (stopped) { try { stream.getTracks().forEach(t => t.stop()); } catch (e) {} return; }
+    st('listening');
+    const conn = hass && hass.connection; if (!conn || !conn.subscribeMessage) { fail('error', 'Home Assistant is not connected.'); return; }
+    const pipe = o.pipeline; const msg = { type: 'assist_pipeline/run', start_stage: 'stt', end_stage: 'stt', input: { sample_rate: 16000, no_vad: true }, timeout: 90 }; if (pipe) msg.pipeline = pipe;
+    let ended = false, q = [], heard = false;
+    const sendBin = buf => { const sock = conn.socket; if (!sock || sock.readyState !== 1 || hid == null) { q.push(buf); return; } const b = new Uint8Array(1 + buf.byteLength); b[0] = hid; b.set(new Uint8Array(buf.buffer || buf), 1); try { sock.send(b); } catch (e) {} };
+    const RATE = (ac && ac.sampleRate) || 16000; let ratio = RATE / 16000, carry = new Float32Array(0), acc = [], accN = 0;
+    const onPcm = f32 => { if (ended || stopped) return; let lv = 0; for (let i = 0; i < f32.length; i += 8) lv = Math.max(lv, Math.abs(f32[i]));
+      if (lv > 0.02) { if (!heard) { heard = true; st('hearing'); } }
+      const all = new Float32Array(carry.length + f32.length); all.set(carry); all.set(f32, carry.length); const n = Math.floor(all.length / ratio), out = new Int16Array(n);
+      for (let i = 0; i < n; i++) { const p0 = i * ratio, k = Math.floor(p0), fr = p0 - k, a = all[k], b = all[Math.min(k + 1, all.length - 1)], v = a + (b - a) * fr; out[i] = Math.max(-1, Math.min(1, v)) * 0x7fff; }
+      carry = all.slice(Math.floor(n * ratio)); acc.push(out); accN += n;
+      if (accN >= 1600) { const m = new Int16Array(accN); let off = 0; for (const x of acc) { m.set(x, off); off += x.length; } acc = []; accN = 0; if (hid != null) sendBin(m); else q.push(m); } };
+    const finish = () => { if (ended) return; ended = true; try { rec && rec.stopAudio && rec.stopAudio(); } catch (e) {}
+      if (hid != null && !sentEnd) { sentEnd = true; const sock = conn.socket; if (sock && sock.readyState === 1) try { sock.send(new Uint8Array([hid])); } catch (e) {} } };
+    rec = { finish, stopAudio: () => {} };
+    try { if (ac && stream) { const srcN = ac.createMediaStreamSource(stream);
+      if (ac.audioWorklet && window.AudioWorkletNode) {
+        if (!window.__hvWorklet) window.__hvWorklet = ac.audioWorklet.addModule(URL.createObjectURL(new Blob([`registerProcessor('hv-rec',class extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}})`], { type: 'text/javascript' })));
+        await window.__hvWorklet; const proc = new AudioWorkletNode(ac, 'hv-rec'); proc.port.onmessage = e => onPcm(e.data); srcN.connect(proc);
+        rec.stopAudio = () => { try { proc.disconnect(); srcN.disconnect(); } catch (e) {} };
+      } else if (ac.createScriptProcessor) {
+        const proc = ac.createScriptProcessor(4096, 1, 1); proc.onaudioprocess = e => onPcm(e.inputBuffer.getChannelData(0)); srcN.connect(proc); proc.connect(ac.destination);
+        rec.stopAudio = () => { try { proc.disconnect(); srcN.disconnect(); } catch (e) {} };
+      }
+    } } catch (e) { /* tests and some WebViews still get a transcript from the pipeline even if the graph is stubbed */ }
+    if (stopped) return;
+    safety = setTimeout(() => { if (stopped) return; if (!heard) { finish(); fail('quiet', 'Not hearing anything. Move closer or tap to try again.'); } else finish(); }, o.quietMs || window.__hvSttQuietMs || 8000);
+    try { unsub = conn.subscribeMessage(ev => { if (stopped) return; const d = ev.data || {};
+      if (ev.type === 'run-start') { hid = d.runner_data && d.runner_data.stt_binary_handler_id; if (hid == null) return; for (const m of q) sendBin(m); q = []; if (ended && !sentEnd) { sentEnd = true; try { conn.socket && conn.socket.send(new Uint8Array([hid])); } catch (e) {} } }
+      else if (ev.type === 'stt-end') { clearTimeout(safety); finish(); const text = ((d.stt_output || {}).text || '').trim(); stop(); if (!text) onError('empty', "Didn't catch that. Tap to try again, and say “Next step”, “Back”, “Add a minute” or “Pause”."); else onText(text); }
+      else if (ev.type === 'error') { fail('stt', d.code === 'stt-no-text-recognized' ? "Didn't catch that. Tap to try again." : (d.message || d.code || 'Speech recognition failed.')); }
+      else if (ev.type === 'run-end') { if (!ended) finish(); }
+    }, msg);
+      if (unsub && unsub.catch) unsub.catch(e => fail('stt', (e && e.message) || 'The assistant is not available.')); }
+    catch (e) { fail('stt', String(e && e.message || e)); }
+  };
+  run();
+  return { stop };
+}
+
 /* 1.32.0: the assistant's spoken replies. iOS (Safari and the Companion app) only lets a page play sound after a tap: a new Audio()
  * created when the reply arrives (seconds after the tap, after network round trips) is refused (NotAllowedError) and stays silent.
  * So ONE <audio> element is primed with a short silent clip inside the tap (mic button, orb, send) and reused for every reply; if it is
@@ -7690,6 +7769,12 @@ const HV_COOK_CSS = `.ck{position:absolute;inset:0;color:#3c3c43;font-family:${F
 .ov .meta div{flex:1;min-width:0;background:#fff;border-radius:14px;padding:10px 14px}.ov .meta b{display:block;font-size:22px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ov .meta span{font-size:13px;color:rgba(60,60,67,.6)}
 .ov .start{flex:none;height:64px;border-radius:26px;background:#3f3399;color:#fff;font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:22px;transition:transform .12s}
 .ov .start:active{transform:scale(.98)}.ov .start svg{width:22px;height:22px}
+.ov .acts{display:flex;gap:12px;margin-bottom:22px;align-items:stretch}
+.ov .acts .start,.ov .acts .save{flex:1;margin-bottom:0;min-width:0}
+.ov .save{height:64px;border-radius:26px;background:#cdc6ef;color:#3f3399;font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:10px;transition:transform .12s}
+.ov .save:active{transform:scale(.98)}.ov .save svg,.ov .save .ico{width:22px;height:22px;flex:none}
+.ov .save.done{background:transparent;color:#3f3399;box-shadow:inset 0 0 0 1.5px #3f3399}
+@media (max-width: 480px){ .ov .acts .start,.ov .acts .save{font-size:16px;letter-spacing:-.02em} }
 .ov .steps{flex:none;padding:4px 0}
 .ov .st{display:flex;align-items:center;gap:14px;width:100%;padding:11px 18px;position:relative;font-size:16px;min-height:52px}
 .ov .st+.st::before{content:'';position:absolute;top:0;left:62px;right:0;height:1px;background:rgba(60,60,67,.12)}
@@ -7733,12 +7818,17 @@ const HV_COOK_CSS = `.ck{position:absolute;inset:0;color:#3c3c43;font-family:${F
 .sv .vh{grid-column:2;grid-row:4;margin-top:20px;height:72px;border-radius:26px;display:flex;align-items:center;gap:14px;padding:0 20px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(30,30,60,.08)}
 .sv .vh .m{width:44px;height:44px;border-radius:50%;background:linear-gradient(140deg,#8a7ff0,#3f3399);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}.sv .vh .m svg{width:20px;height:20px}
 .sv .vh b{display:block;font-size:16px;font-weight:600}.sv .vh span{font-size:14px;color:rgba(60,60,67,.6)}
+.sv .vh{all:unset;cursor:pointer;box-sizing:border-box;grid-column:2;grid-row:4;margin-top:20px;height:auto;min-height:72px;border-radius:26px;display:flex;align-items:center;gap:14px;padding:12px 20px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(30,30,60,.08);text-align:left;width:auto}
+.sv .vh.listen .m,.sv .vh.listening .m{animation:hvCookMic .9s ease-in-out infinite}
+.sv .vh.hear .m{box-shadow:0 0 0 4px rgba(63,51,153,.28)}
+.sv .vh.quiet .m,.sv .vh.blocked .m,.sv .vh.nostt .m{background:#8e8e93}
+@keyframes hvCookMic{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
 .tst{position:absolute;left:50%;bottom:28px;transform:translate(-50%,20px);opacity:0;padding:10px 18px;border-radius:14px;background:rgba(28,28,30,.9);color:#fff;font-size:15px;font-weight:600;transition:opacity .2s,transform .2s;pointer-events:none;z-index:5}.tst.on{opacity:1;transform:translate(-50%,0)}
 /* portrait: the picture on top, everything else below; the timers under the step */
 @media (max-aspect-ratio: 4/5) {
  .ov{grid-template-columns:1fr;grid-template-rows:34% 1fr;gap:24px;padding:24px}.ov .rp{padding-top:0}
  .sv{grid-template-columns:1fr;grid-template-rows:auto auto auto auto auto;padding:32px 32px 32px;overflow-y:auto}.sv .main{grid-row:3;overflow:visible}
- .sv .tms{grid-column:1;grid-row:4;margin-top:28px;overflow:visible}.sv .nav{grid-row:5}.sv .vh{display:none}
+ .sv .tms{grid-column:1;grid-row:4;margin-top:28px;overflow:visible}.sv .nav{grid-row:5}.sv .vh{display:flex;grid-column:1;grid-row:6;margin-top:16px;width:100%}
 }
 @media (max-width: 480px) {
  .ov .meta{gap:6px}
@@ -7749,7 +7839,9 @@ const HV_COOK_CSS = `.ck{position:absolute;inset:0;color:#3c3c43;font-family:${F
 .ck.dk{background:#000;color:#f5f5f7}.ck.dk .tl,.ck.dk .ov .meta div,.ck.dk .tmr,.ck.dk .sv .nav .bk,.ck.dk .sv .vh,.ck.dk .sv .cx,.ck.dk .sv .ing span,.ck.dk .ls .rc,.ck.dk .emp pre{background:#1c1c1e;color:#f5f5f7;box-shadow:none}
 .ck.dk h1,.ck.dk .sv .big,.ck.dk .ls h1,.ck.dk .emp h2{color:#f5f5f7}.ck.dk .sub,.ck.dk .ov .meta span,.ck.dk .tmr .l,.ck.dk .ov .ingr p,.ck.dk .ov .ingr b span,.ck.dk .ls .rc span,.ck.dk .sv .vh span,.ck.dk .emp p{color:rgba(235,235,245,.6)}
 .ck.dk .ov .st .n,.ck.dk .tmr .bt button{background:#2c2c2e;color:#f5f5f7}.ck.dk .ov .st+.st::before{background:rgba(84,84,88,.6)}.ck.dk .tmr .rg circle:first-child{stroke:#2c2c2e}
-.ck.dk .tmc,.ck.dk .addl,.ck.dk .tmr.nxt{background:#3a3360;color:#d9d3ff}.ck.dk .tmr.nxt .t,.ck.dk .tmr.nxt .l,.ck.dk .tmr.nxt .ic{color:#d9d3ff}.ck.dk .tmr.nxt .bt button{background:#7a6cf0;color:#fff}.ck.dk .ov .start,.ck.dk .sv .nav .nx{background:#6e5fe8;color:#fff}.ck.dk .sv .big em,.ck.dk .sv .lab,.ck.dk .ov .hd .all{color:#a99df2}
+.ck.dk .tmc,.ck.dk .addl,.ck.dk .tmr.nxt{background:#3a3360;color:#d9d3ff}.ck.dk .tmr.nxt .t,.ck.dk .tmr.nxt .l,.ck.dk .tmr.nxt .ic{color:#d9d3ff}.ck.dk .tmr.nxt .bt button{background:#7a6cf0;color:#fff}.ck.dk .ov .start,.ck.dk .sv .nav .nx{background:#6e5fe8;color:#fff}
+.ck.dk .ov .save{background:#3a3360;color:#d9d3ff}.ck.dk .ov .save.done{background:transparent;color:#a99df2;box-shadow:inset 0 0 0 1.5px #a99df2}
+.ck.dk .sv .vh.listen .m,.ck.dk .sv .vh.hear .m{background:linear-gradient(140deg,#8a7ff0,#3f3399)}.ck.dk .sv .big em,.ck.dk .sv .lab,.ck.dk .ov .hd .all{color:#a99df2}
 .ck.dk .sv .prog i{background:rgba(235,235,245,.18)}.ck.dk .sv .prog i.d{background:#7a6cf0}.ck.dk .sv .prog i.c{background:linear-gradient(90deg,#7a6cf0 50%,rgba(235,235,245,.18) 50%)}
 @media (prefers-reduced-motion:reduce){.tmr.done{animation:none}}`;
 const hvCookEnc = u => String(u).replace(/[\s'"()\\<>]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
@@ -8084,10 +8176,12 @@ function hvOpenCooking(hub, app, at, opt) {
       Promise.resolve(p).then(u => { if (typeof u !== 'function') return; if (done || tok !== sx.tok) { try { u(); } catch (e) {} } else if (sx.unsub === p) sx.unsub = u; }, e => finish({ kind: 'error', msg: String(e && e.message || e || '').slice(0, 160) })); }
     catch (e) { finish({ kind: 'error', msg: String(e && e.message || e || '').slice(0, 160) }); } };
   const saveRes = i => { const s = sx.s, x = s && s.recipes && s.recipes[i]; if (!x || isSaved(x)) return; if (!hvCookSaveRecipe(x)) { toast('Couldn\'t save on this iPad (storage is full)'); return; } sx.just = x.key; sx.savedMsg = x.name; cfg = getCfg(); sxPaint(); };
+  const rememberSearch = () => { const b = root && root.querySelector('[data-p=body]'); if (b) sx.scroll = b.scrollTop; st.backSearch = true; };
+  const backToSearch = () => { voiceStop(); st.view = 'search'; st.backSearch = false; paint(); const b = root && root.querySelector('[data-p=body]'); if (b && sx.scroll != null) b.scrollTop = sx.scroll; };
   const openRecipe = x => { if (!x) return; const k = cfg.recipes.findIndex(r => r.key && r.key === x.key); if (k >= 0) { st.r = k; st.ext = null; } else { st.r = -1; st.ext = x; } hvCookOpenedPush(R() || x); };
-  const openRes = i => { const s = sx.s, x = s && s.recipes && s.recipes[i]; if (!x) return; openRecipe(x); go('ov'); };
+  const openRes = i => { const s = sx.s, x = s && s.recipes && s.recipes[i]; if (!x) return; rememberSearch(); openRecipe(x); go('ov'); };
   const goRes = i => { const s = sx.s, x = s && s.recipes && s.recipes[i]; if (!x) return; if (!x.steps.length) { toast('This recipe has no steps to cook'); return; }
-    openRecipe(x); go('sv', 0); };
+    rememberSearch(); openRecipe(x); go('sv', 0); };
   const sxAct = t => { const a = t.dataset.sx, inp = root.querySelector('.sx-sf input'), q = sx.q.trim();
     if (a === 'orb') { sx.picker = !sx.picker; sxPaint(); return; }
     if (a === 'pill') { if (q) askSx(); else { sx.picker = !sx.picker; sxPaint(); } return; }
@@ -8110,7 +8204,11 @@ function hvOpenCooking(hub, app, at, opt) {
       h = `<div class="ov"><div class="hero art" style="--art:${art(r, st.r)}">${r.tags.length ? `<div class="tags">${r.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}</div><div class="rp">
 <div class="hd"><span class="eb">${esc(eyebrow())}</span><button class="all" data-a="list">All recipes</button></div><h1>${esc(r.name)}</h1>
 <div class="meta"><div><b>${esc(hvCookTime(r.time))}</b><span>Total time</span></div><div><b>${esc(r.servings != null && r.servings !== '' ? r.servings : '—')}</b><span>Servings</span></div><div><b>${r.steps.length}</b><span>Steps</span></div><div><b>${nT}</b><span>Timers</span></div></div>
-<button class="start" data-a="start"${r.steps.length ? '' : ' disabled'}>${HV_COOK_SVG.play}${(HVCOOK.pos.get(rk()) || 0) > 0 ? 'Continue Cooking' : 'Start Cooking'}</button>
+${(() => { const start = `<button class="start" data-a="start"${r.steps.length ? '' : ' disabled'}>${HV_COOK_SVG.play}${(HVCOOK.pos.get(rk()) || 0) > 0 ? 'Continue Cooking' : 'Start Cooking'}</button>`;
+        if (!st.backSearch) return start;
+        const on = isSaved(r);
+        const save = `<button class="save${on ? ' done' : ''}" data-a="saveov">${on ? hvCookIc('check') + 'Saved' : hvCookIc('bookmark') + 'Save Recipe'}</button>`;
+        return `<div class="acts">${save}${start}</div>`; })()}
 ${r.steps.length ? `<div class="tl steps">${r.steps.map((s, i) => `<button class="st" data-go="${i}"><span class="n">${i + 1}</span><span class="tx">${esc(s.text)}</span>${s.timer ? `<span class="tmc">${HV_COOK_SVG.timer}${esc(hvCookTime(s.timer.minutes))}</span>` : ''}</button>`).join('')}</div>` : ''}
 ${r.ingredients.length ? `<div class="tl ingr"><div class="it"><b>Ingredients <span>· ${r.ingredients.length}</span></b><p>${esc(r.ingredients.join(', '))}</p></div><button class="addl" data-a="rem" aria-disabled="${!tid || done}"${tid ? ` title="Adds them to ${esc(tname(tid))}"` : ' title="No to-do list in Home Assistant"'}>${HV_COOK_SVG.list}${done ? 'Added' : 'Add to Reminders'}</button></div>` : ''}</div></div>`; }
     else { const s = r.steps[st.step], n = r.steps.length;
@@ -8118,13 +8216,70 @@ ${r.ingredients.length ? `<div class="tl ingr"><div class="it"><b>Ingredients <s
 <div class="lab">STEP ${st.step + 1} OF ${n}</div><div class="main"><div class="big">${hvCookMark(s.text)}</div>${s.items.length ? `<div class="ing">${s.items.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}</div>
 <div class="tms" aria-live="polite">${timersHtml()}</div>
 <div class="nav"><button class="bk" data-a="back">${HV_COOK_SVG.l}Back</button><button class="nx" data-a="next">${st.step + 1 >= n ? 'Done' : 'Next step'}${st.step + 1 >= n ? '' : HV_COOK_SVG.r}</button></div>
-${cfg.voice ? `<div class="vh"><div class="m">${HV_COOK_SVG.mic}</div><div><b>Hands busy? Just say it.</b><span>"Next step" · "Add a minute"</span></div></div>` : ''}</div>`; }
+${cfg.voice ? voiceHtml() : ''}</div>`; }
     root.innerHTML = h + '<div class="tst" role="status"></div>'; };
   // timers only (once a second-ish): text, rings, a finished one
   const tick = () => { if (HVCOOK.check()) { hvCookBeep(); if (st.view === 'sv') { const m = root.querySelector('.main'), y = m ? m.scrollTop : 0; paint(); const m2 = root.querySelector('.main'); if (m2) m2.scrollTop = y; } else { const d = [...HVCOOK.t.values()].find(t => t.done); toast((d && d.label ? d.label + ': ' : '') + 'timer done'); } return; }
     if (st.view !== 'sv' || !root) return; for (const el of root.querySelectorAll('.tmr[data-tk]')) { const t = HVCOOK.t.get(el.dataset.tk); if (!t || t.done) continue; const left = HVCOOK.left(t);
       const tx = el.querySelector('.t'), v = hvCookFmt(left); if (tx.textContent !== v) tx.textContent = v; const c = el.querySelector('circle.pr'); if (c) c.setAttribute('stroke-dasharray', (264 * Math.max(0, Math.min(1, left / t.total))).toFixed(1) + ' 264'); } };
-  const go = (v, step) => { st.view = v; if (step != null) { st.step = Math.max(0, Math.min(step, R().steps.length - 1)); HVCOOK.pos.set(rk(), st.step); } const rec = R(); if (rec && (v === 'sv' || HVCOOK.pos.get(rk()) != null)) HVCOOK.setSess({ key: rk(), recipe: rec, step: st.step || 0, view: v }); paint(); };
+  const voice = { rec: null, st: 'idle', msg: '', primed: null };
+  const voiceStop = () => { if (voice.rec) { try { voice.rec.stop(); } catch (e) {} voice.rec = null; } };
+  const voiceHtml = () => {
+    const stt = voice.st, msg = voice.msg;
+    const title = stt === 'listening' ? 'Listening…' : stt === 'hearing' ? 'Hearing you…' : stt === 'quiet' ? 'Not hearing anything' : stt === 'blocked' ? 'Microphone is blocked' : stt === 'nostt' ? 'Speech-to-text isn’t set up' : stt === 'empty' ? 'Didn’t catch that' : 'Hands busy? Just say it.';
+    const sub = stt === 'listening' ? 'Say “Next step”, “Back”, “Add a minute” or “Pause”' : stt === 'hearing' ? 'Keep going — I’ll run the command when you pause' : stt === 'quiet' ? 'Move closer or tap to try again' : stt === 'blocked' ? 'On iPhone or iPad: Settings → Home Assistant → Microphone, then tap here' : stt === 'nostt' ? 'In Home Assistant: Settings → Voice assistants, add a speech-to-text engine to this pipeline, then tap here' : stt === 'empty' ? 'Tap to try again. Try “Next step”, “Back”, “Add a minute” or “Pause”' : '"Next step" · "Add a minute" · "Pause" · tap the mic';
+    const cls = stt === 'idle' ? '' : ' ' + (stt === 'empty' || stt === 'nomike' || stt === 'error' || stt === 'unsupported' ? 'quiet' : stt);
+    return `<button type="button" class="vh${cls}" data-a="voice" aria-live="polite"><div class="m">${HV_COOK_SVG.mic}</div><div><b>${esc(title)}</b><span>${esc(msg || sub)}</span></div></button>`;
+  };
+  const voicePipe = () => {
+    const r = sx.pipes, list = (r && r.pipelines) || [];
+    const id = (curAgent() && curAgent().id) || (r && r.preferred_pipeline);
+    return list.find(x => x.id === id) || list.find(x => x.id === (r && r.preferred_pipeline)) || list[0] || null;
+  };
+  const voiceApply = cmd => {
+    if (!cmd) { toast('Try “Next step”, “Back”, “Add a minute” or “Pause”.'); return; }
+    if (cmd.a === 'next') { const b = root && root.querySelector('[data-a=next]'); if (b) b.click(); else toast('Enjoy!'); return; }
+    if (cmd.a === 'back') { const b = root && root.querySelector('[data-a=back]'); if (b) b.click(); return; }
+    const tm = [...HVCOOK.t.values()].find(x => !x.done);
+    if (cmd.a === 'add') { if (!tm) { toast('No timer is running'); return; } HVCOOK.add(tm, (cmd.minutes || 1) * 60000); paint(); toast('Added ' + (cmd.minutes || 1) + ((cmd.minutes || 1) === 1 ? ' minute' : ' minutes')); return; }
+    if (cmd.a === 'pause' || cmd.a === 'resume') { if (!tm) { toast('No timer is running'); return; } const running = !!tm.end;
+      if (cmd.a === 'pause' && !running) { toast('Timer is already paused'); return; }
+      if (cmd.a === 'resume' && running) { toast('Timer is already running'); return; }
+      HVCOOK.pause(tm); paint(); toast(cmd.a === 'pause' ? 'Paused' : 'Resumed'); return; }
+  };
+  const voiceListen = async fromTap => {
+    if (voice.rec) { voiceStop(); voice.st = 'idle'; voice.msg = ''; paint(); return; } // second tap: cancel
+    if (st.view !== 'sv' || !cfg.voice) return;
+    hvAudio();
+    const gum = voicePrime();
+    if (!sx.pipes) { try { sx.pipes = await H().callWS({ type: 'assist_pipeline/pipeline/list' }); } catch (e) { sx.pipes = false; } }
+    if (st.view !== 'sv') return;
+    const p = voicePipe();
+    if (p && !p.stt_engine) { voice.st = 'nostt'; voice.msg = ''; paint(); return; }
+    let primed = voice.primed;
+    if (!primed && gum) { try { primed = await gum; } catch (e) {} }
+    voice.primed = null; voice.gumP = null;
+    voice.st = 'listening'; voice.msg = ''; paint();
+    voice.rec = hvSttListen(H(), { pipeline: p && p.id, stream: primed || undefined, quietMs: window.__hvSttQuietMs || 8000, keepStream: false,
+      onState: s => { if (voice.st === s) return; voice.st = s; voice.msg = ''; const el = root && root.querySelector('.vh'); if (el) { const n = document.createElement('div'); n.innerHTML = voiceHtml(); el.replaceWith(n.firstChild); } },
+      onText: text => { window.__hvCookHeard = text; voice.rec = null; voice.st = 'idle'; voice.msg = ''; const cmd = hvCookHear(text); voiceApply(cmd); if (st.view === 'sv') { /* paint may already have run */ const el = root && root.querySelector('.vh'); if (el && voice.st === 'idle') { const n = document.createElement('div'); n.innerHTML = voiceHtml(); el.replaceWith(n.firstChild); } } },
+      onError: (kind, msg) => { voice.rec = null; voice.st = kind || 'error'; voice.msg = msg || ''; paint(); } });
+  };
+  const voicePrime = () => { // start getUserMedia in the user-gesture (iOS WKWebView requires it)
+    try { hvAudio(); } catch (e) {}
+    if (voice.primed) return Promise.resolve(voice.primed);
+    if (voice.gumP) return voice.gumP;
+    const md = navigator.mediaDevices;
+    if (!window.isSecureContext || !md || !md.getUserMedia) return null;
+    voice.gumP = md.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }).then(s => { voice.primed = s; return s; }).catch(e => { voice.gumP = null; throw e; });
+    return voice.gumP;
+  };
+  const go = (v, step) => { const prev = st.view; st.view = v; if (step != null) { st.step = Math.max(0, Math.min(step, R().steps.length - 1)); HVCOOK.pos.set(rk(), st.step); } const rec = R(); if (rec && (v === 'sv' || HVCOOK.pos.get(rk()) != null)) HVCOOK.setSess({ key: rk(), recipe: rec, step: st.step || 0, view: v });
+    if (v !== 'sv') voiceStop();
+    paint();
+    if (v === 'sv' && cfg.voice && prev !== 'sv') { voicePrime(); voiceListen(false); } };
+
+
   const addRem = async () => { const r = R(), id = todo(), k = rk(); if (!r || !id || st.added.has(k)) return; st.added.add(k); paint(); let n = 0;
     for (const it of r.ingredients) { try { await H().callService('todo', 'add_item', { item: it }, { entity_id: id }); n++; } catch (e) { hvToast('Couldn\'t add the reminder: ' + (e && e.message || e)); break; } }
     if (n < r.ingredients.length) st.added.delete(k); paint(); if (n) toast(`Added ${n} to ${tname(id)}`); };
@@ -8135,7 +8290,11 @@ ${cfg.voice ? `<div class="vh"><div class="m">${HV_COOK_SVG.mic}</div><div><b>Ha
     req(); vis = () => { if (document.visibilityState === 'visible' && keep) req(); }; document.addEventListener('visibilitychange', vis); };
   const onKey = e => { if (!root || !root.isConnected || st.view !== 'sv' || e.defaultPrevented) return; if (e.key === 'ArrowRight') { e.preventDefault(); root.querySelector('[data-a=next]').click(); } else if (e.key === 'ArrowLeft') { e.preventDefault(); root.querySelector('[data-a=back]').click(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); go('ov'); } };
   const dark = hub._config.appearance_home === true && hvMode(HV_THEMES.includes(hub._config.theme) ? hub._config.theme : HV_THEME_DEFAULT, H()) === 'night';
-  const s = hub._openSheet({ label: 'Cooking', edit: null, day: !dark, dayBg: '#f2f2f7', bg: dark ? '#000' : '#f2f2f7', onClose: () => { clearInterval(iv); clearTimeout(tstT); clearTimeout(blurT); sx.tok++; endRun(); awake(false); removeEventListener('keydown', onKey, true); root = null; },
+  const s = hub._openSheet({ label: 'Cooking', edit: null, day: !dark, dayBg: '#f2f2f7', bg: dark ? '#000' : '#f2f2f7',
+    beforeClose: () => { if (st.backSearch && (st.view === 'ov' || st.view === 'sv') && sx.s && (sx.s.phase === 'results' || sx.s.phase === 'asking')) {
+      if (st.view === 'sv') { voiceStop(); go('ov'); return false; }
+      backToSearch(); return false; } voiceStop(); },
+    onClose: () => { voiceStop(); clearInterval(iv); clearTimeout(tstT); clearTimeout(blurT); sx.tok++; endRun(); awake(false); removeEventListener('keydown', onKey, true); root = null; },
     build: bd => { const sty = document.createElement('style'); sty.textContent = HV_COOK_CSS + HV_COOK_SX_CSS; bd.appendChild(sty); root = document.createElement('div'); root.className = dark ? 'ck dk' : 'ck'; bd.appendChild(root);
       root.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-src-link]')) return; const t = e.target.closest && e.target.closest('[data-a],[data-r],[data-go],[data-t],[data-sx],[data-ag],[data-open-res]'); if (!t || t.disabled) return; const a = t.dataset.a;
         if (t.dataset.ag != null) { pickAgent(t.dataset.ag); return; }
@@ -8146,7 +8305,9 @@ ${cfg.voice ? `<div class="vh"><div class="m">${HV_COOK_SVG.mic}</div><div><b>Ha
         if (t.dataset.t) { const card = t.closest('.tmr'), r = R(); if (t.dataset.t === 'start' && card && card.dataset.ns != null) { const i = Number(card.dataset.ns), sp = r.steps[i]; HVCOOK.start(key(i), sp.timer.label || `Step ${i + 1}`, sp.timer.minutes); }
           else { const tm = card && HVCOOK.t.get(card.dataset.tk); if (!tm) return; if (t.dataset.t === 'pause') HVCOOK.pause(tm); else if (t.dataset.t === 'add') HVCOOK.add(tm, 60000); else if (t.dataset.t === 'stop') HVCOOK.stop(tm.key); }
           try { hvCookBeep.a && hvCookBeep.a.resume(); } catch (x) {} paint(); return; }
-        if (a === 'list') { st.view = 'list'; paint(); } else if (a === 'start') go('sv', HVCOOK.pos.get(rk()) || 0); else if (a === 'ov') go('ov');
+        if (a === 'list') { if (st.backSearch) backToSearch(); else { st.view = 'list'; paint(); } } else if (a === 'saveov') { const x = R(); if (!x || isSaved(x)) return; if (!hvCookSaveRecipe(x)) { toast('Couldn\'t save on this iPad (storage is full)'); return; } cfg = getCfg(); openRecipe(x); sx.just = x.key; sx.savedMsg = x.name; paint(); toast('Saved to Cooking'); }
+        else if (a === 'voice') { if (voice.st === 'listening' || voice.st === 'hearing') { voiceStop(); voice.st = 'idle'; voice.msg = ''; paint(); } else voiceListen(true); }
+        else if (a === 'start') go('sv', HVCOOK.pos.get(rk()) || 0); else if (a === 'ov') go('ov');
         else if (a === 'back') { if (st.step <= 0) go('ov'); else go('sv', st.step - 1); }
         else if (a === 'next') { if (st.step + 1 >= R().steps.length) { HVCOOK.pos.delete(rk()); go('ov'); toast('Enjoy!'); } else go('sv', st.step + 1); }
         else if (a === 'rem' && t.getAttribute('aria-disabled') !== 'true') addRem(); });
