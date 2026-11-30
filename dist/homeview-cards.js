@@ -6996,7 +6996,7 @@ function hvAssist(hub, o) {
       else { fill(m, 'Sorry, something went wrong.'); note(m, r.kind === 'timeout' ? `“${an}” took too long to answer. Try again in a moment.` : r.quota ? `“${an}” couldn't answer: its AI service has hit its usage limit (quota) for now. Try again later, or pick another assistant in the Home Screen settings.`
         : `“${an}” couldn't answer: its conversation agent reported an error. Check that integration (for example its API key) in Settings → Devices & services, or pick another assistant in the Home Screen settings.`); }
       st('idle'); oops(); micOff(); };
-    const msg = { type: 'assist_pipeline/run', start_stage: 'intent', end_stage: 'intent', input: { text: hvCookPrompt(text, 4) }, conversation_id: convId || null }; if (pid) msg.pipeline = pid;
+    const msg = { type: 'assist_pipeline/run', start_stage: 'intent', end_stage: 'intent', input: { text: hvCookPrompt(text, HV_COOK_ASK_N) }, conversation_id: convId || null }; if (pid) msg.pipeline = pid;
     to = setTimeout(() => finish({ kind: 'timeout' }), HV_COOK_ASK_MS);
     try { unsub = hub._hass.connection.subscribeMessage(ev => { if (fin || tok !== runTok) return; const d = (ev && ev.data) || {};
         if (ev.type === 'intent-end') { const o = d.intent_output || {}, r = o.response || {}; finish(hvCookClassify((r.speech && r.speech.plain && r.speech.plain.speech) || '', r.response_type)); }
@@ -7406,7 +7406,8 @@ const HV_COOK_ART = ['radial-gradient(circle closest-side at 50% 50%,#e8603c 0 5
    a JSON object { recipes: [{ title, source_name, source_url, time_minutes, serves, description, image, ingredients: [..], steps: [{ text, minutes }] }] }.
    The answer is read tolerantly (code fences, text around the JSON, other key names). No Home Assistant service is called. The built-in
    Home Assistant agent can't search the web, so it isn't asked at all. Saved web recipes are kept in this browser (localStorage), like the timers. */
-const HV_COOK_LS = { saved: 'hv_cook_saved', recent: 'hv_cook_recent', agent: 'hv_cook_agent', caps: 'hv_cook_agent_caps' };
+const HV_COOK_LS = { saved: 'hv_cook_saved', recent: 'hv_cook_recent', opened: 'hv_cook_opened', agent: 'hv_cook_agent', caps: 'hv_cook_agent_caps' };
+const HV_COOK_ASK_N = 6, HV_COOK_OPENED_MAX = 10;
 const HV_COOK_ASK_MS = 45000;
 const hvCookLsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
 const hvCookLsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
@@ -7462,6 +7463,12 @@ const hvCookClassify = (speech, rtype) => { const sp = String(speech || ''), rec
 const HV_COOK_PHOTO_MS = 6000;
 const hvCookPhotoCache = new Map();
 const hvCookHttpUrl = u => { try { const x = new URL(String(u || '')); return (x.protocol === 'http:' || x.protocol === 'https:') ? x.href : ''; } catch (e) { return ''; } };
+const hvCookOpenedKey = r => { const u = hvCookHttpUrl(r && r.url); if (u) return 'u:' + u; const n = String((r && (r.name || r.title)) || '').trim().toLowerCase(); return n ? 't:' + n : ''; };
+const hvCookOpenedGet = () => { const a = hvCookLsGet(HV_COOK_LS.opened, []); return Array.isArray(a) ? a.filter(r => r && typeof r === 'object' && r.name) : []; };
+const hvCookOpenedPush = r => { if (!r || !r.name) return false; const k = hvCookOpenedKey(r); if (!k) return false;
+  const a = hvCookOpenedGet().filter(x => hvCookOpenedKey(x) !== k);
+  a.unshift(Object.assign({}, r, { image: r.image || r.imageHint || '', at: Date.now() }));
+  return hvCookLsSet(HV_COOK_LS.opened, a.slice(0, HV_COOK_OPENED_MAX)); };
 const hvCookAbsHttp = (u, base) => { if (!u) return ''; try { const x = new URL(String(u).trim(), base || undefined); return (x.protocol === 'http:' || x.protocol === 'https:') ? x.href : ''; } catch (e) { return ''; } };
 const hvCookMeta = (html, attr, key) => { const s = String(html || ''), re = /<meta\b[^>]*>/gi; let m;
   const has = new RegExp('(?:' + attr + ')\\s*=\\s*["\']' + key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '["\']', 'i');
@@ -7579,10 +7586,9 @@ const hvCookResolveOne = async (recipe, hass, ms, used) => {
 const hvCookEnrich = (recipes, hass, onDone) => {
   const list = (recipes || []).slice(); if (!list.length) { onDone({ recipes: [], allDead: true, dropped: 0 }); return Promise.resolve(); }
   let settled = false; const t0 = Date.now(); const flags = list.map(() => ({ done: false, live: null, image: '' })); const used = new Set();
-  const finish = () => { if (settled) return; settled = true; const kept = []; let dropped = 0;
-    list.forEach((r, i) => { const f = flags[i]; if (f.done && f.live === false) { dropped++; return; } kept.push(Object.assign({}, r, { image: (f.done && f.image) ? f.image : '' })); });
-    if (!kept.length && list.length) { list.forEach((r, i) => { const f = flags[i]; kept.push(Object.assign({}, r, { image: (f.done && f.image) ? f.image : '' })); }); dropped = 0; }
-    onDone({ recipes: kept, allDead: false, dropped }); };
+  const finish = () => { if (settled) return; settled = true; const kept = [];
+    list.forEach((r, i) => { const f = flags[i]; kept.push(Object.assign({}, r, { image: (f.done && f.image) ? f.image : '', sourceDead: !!(f.done && f.live === false) })); });
+    onDone({ recipes: kept, allDead: false, dropped: 0 }); };
   const to = setTimeout(finish, HV_COOK_PHOTO_MS);
   return Promise.all(list.map((r, i) => Promise.resolve(hvCookResolveOne(r, hass, Math.max(300, HV_COOK_PHOTO_MS - (Date.now() - t0)), used)).then(v => { if (!settled) flags[i] = { done: true, live: v.live, image: v.image || '' }; }, () => { if (!settled) flags[i] = { done: true, live: null, image: '' }; }))).then(() => { clearTimeout(to); finish(); }); };
 // words that don't help to find a saved recipe ("under 30 minutes", "quick ... for dinner")
@@ -7717,8 +7723,10 @@ const HV_COOK_CSS = `.ck{position:absolute;inset:0;color:#3c3c43;font-family:${F
 const hvCookEnc = u => String(u).replace(/[\s'"()\\<>]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
 const hvCookArt = (r, i) => { const k = (i < 0 ? 0 : i) % HV_COOK_ART.length; return r && r.image ? `url('${hvCookEnc(r.image)}'), ${HV_COOK_ART[k]}` : HV_COOK_ART[k]; };
 // one recipe card (Cooking search results, the Assist popup): data-sx="save" / "go" with data-i = the position in the answer
-const hvCookCard = (x, i, saved) => { const dom = hvCookDom(x.url), src = hvCookSiteName(x.source, x.url);
-  return `<div class="sx-t sx-rc${saved ? ' saved' : ''}${x.steps.length ? '' : ' nosteps'}"><div class="rc-im" style="--art:${hvCookArt(x, i)}"></div><div class="rc-col"><div class="rc-inf"><h3>${esc(x.name)}</h3>${src ? `<div class="rc-src"><i class="rc-fv" style="background:${hvCookFav(dom || x.source)}"></i><span>${esc(src)}</span></div>` : ''}<div class="rc-mt">${x.time ? `<span>${hvCookIc('timer')}${esc(hvCookTime(x.time))}</span>` : ''}${x.servings != null && x.servings !== '' ? `<span>${hvCookIc('users')}Serves ${esc(x.servings)}</span>` : ''}</div></div>${x.desc ? `<div class="rc-ds">${esc(x.desc)}</div>` : '<div class="rc-ds"></div>'}<div class="rc-ac"><button class="sx-bt sv${saved ? ' done' : ''}" data-sx="save" data-i="${i}">${saved ? hvCookIc('check') + 'Saved' : hvCookIc('bookmark') + 'Save to Cooking'}</button><button class="sx-bt go" data-sx="go" data-i="${i}">${hvCookIc('play')}Start cooking</button></div></div></div>`; };
+const hvCookCard = (x, i, saved, open) => { const dom = hvCookDom(x.url), src = hvCookSiteName(x.source, x.url);
+  const dead = !!x.sourceDead, srcTag = src ? (x.url && !dead ? `<a class="rc-src" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" data-src-link="1"><i class="rc-fv" style="background:${hvCookFav(dom || x.source)}"></i><span>${esc(src)}</span></a>` : `<div class="rc-src${dead ? ' dead' : ''}"${dead ? ' aria-disabled="true"' : ''}><i class="rc-fv" style="background:${hvCookFav(dom || x.source)}"></i><span>${esc(src)}</span></div>`) : '';
+  const openAttr = open ? ` role="button" tabindex="0" data-open-res="${i}" aria-label="Open ${esc(x.name)}"` : '';
+  return `<div class="sx-t sx-rc${saved ? ' saved' : ''}${x.steps.length ? '' : ' nosteps'}"${openAttr}><div class="rc-im" style="--art:${hvCookArt(x, i)}"></div><div class="rc-col"><div class="rc-inf"><h3>${esc(x.name)}</h3>${srcTag}<div class="rc-mt">${x.time ? `<span>${hvCookIc('timer')}${esc(hvCookTime(x.time))}</span>` : ''}${x.servings != null && x.servings !== '' ? `<span>${hvCookIc('users')}Serves ${esc(x.servings)}</span>` : ''}</div></div>${x.desc ? `<div class="rc-ds">${esc(x.desc)}</div>` : '<div class="rc-ds"></div>'}<div class="rc-ac"><button class="sx-bt sv${saved ? ' done' : ''}" data-sx="save" data-i="${i}">${saved ? hvCookIc('check') + 'Saved' : hvCookIc('bookmark') + 'Save to Cooking'}</button><button class="sx-bt go" data-sx="go" data-i="${i}">${hvCookIc('play')}Start cooking</button></div></div></div>`; };
 const hvCookSaveRecipe = x => { if (!x || !x.key) return false; const a = hvCookSavedGet().filter(r => r.key !== x.key); a.unshift(Object.assign({}, x, { at: Date.now() })); return hvCookLsSet(HV_COOK_LS.saved, a.slice(0, 100)); };
 const hvCookIsSaved = x => !!x.key && hvCookSavedGet().some(r => r.key === x.key);
 // Assist popup: a question that asks for a recipe ("find a recipe for lasagna", "how do I bake bread", "dinner ideas"). Timers, devices, weather and the rest are not recipe questions.
@@ -7750,7 +7758,8 @@ ${dk} .sxc .sx-t{box-shadow:0 0 0 1px rgba(255,255,255,.07)}
 .sxc .sx-rc .rc-im{background-image:var(--art);background-position:center;background-size:cover;background-repeat:no-repeat;overflow:hidden;position:relative;grid-column:1;grid-row:1;width:124px;height:124px;border-radius:14px}
 .sxc .sx-rc .rc-inf{grid-column:2;grid-row:1;min-width:0;display:flex;flex-direction:column}
 .sxc .sx-rc h3{margin:0;font-size:20px;font-weight:700;line-height:1.2;letter-spacing:-.01em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--ink)}
-.sxc .sx-rc .rc-src{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--ink2);margin-top:6px;white-space:nowrap}.sxc .sx-rc .rc-src span{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sxc .sx-rc .rc-src{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--ink2);margin-top:6px;white-space:nowrap;text-decoration:none}.sxc .sx-rc a.rc-src{cursor:pointer}.sxc .sx-rc .rc-src.dead{opacity:.7;cursor:default}.sxc .sx-rc .rc-src span{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sxc .sx-rc[role=button]{cursor:pointer}.sxc .sx-rc[role=button]:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .sxc .sx-rc .rc-src .rc-fv{width:16px;height:16px;border-radius:5px;flex:none}
 .sxc .sx-rc .rc-mt{display:flex;gap:14px;margin-top:auto;font-size:15px;font-weight:600}
 .sxc .sx-rc .rc-mt span{display:inline-flex;align-items:center;gap:5px}.sxc .sx-rc .rc-mt .ico{width:17px;height:17px;color:var(--ink2)}
@@ -7927,7 +7936,7 @@ function hvOpenCooking(hub, app, at, opt) {
   if (at != null && cfg.recipes[at]) { st.r = at; st.view = 'ov'; }
   // opened from the Assist popup with a recipe it found: that recipe, at its first step (a saved copy is used when there is one)
   if (opt && opt.pick != null) { sx.q = String(opt.pick).slice(0, 240); sx.picker = true; }   // from the Assist popup: the agent picker, the question waits in the search box
-  if (opt && opt.ext) { const k = cfg.recipes.findIndex(r => r.key && r.key === opt.ext.key); if (k >= 0) st.r = k; else { st.r = -1; st.ext = opt.ext; } if (opt.ext.steps.length) { st.view = 'sv'; st.step = 0; HVCOOK.pos.set(rk(), 0); } else st.view = 'ov'; }
+  if (opt && opt.ext) { const k = cfg.recipes.findIndex(r => r.key && r.key === opt.ext.key); if (k >= 0) st.r = k; else { st.r = -1; st.ext = opt.ext; } hvCookOpenedPush(R() || opt.ext); if (opt.ext.steps.length) { st.view = 'sv'; st.step = 0; HVCOOK.pos.set(rk(), 0); } else st.view = 'ov'; }
   const art = hvCookArt;
   const todo = () => { const S = H().states || {}, all = Object.keys(S).filter(k => k.startsWith('todo.')).sort(); if (cfg.todo && S[cfg.todo]) return cfg.todo;
     return all.find(k => /shop|grocer|courses|epicerie|épicerie/i.test(k + ' ' + ((S[k].attributes || {}).friendly_name || ''))) || all[0] || ''; };
@@ -7984,21 +7993,24 @@ function hvOpenCooking(hub, app, at, opt) {
         : s && s.phase === 'results' ? `<button class="sx-row hi" data-sx="open"><span class="sq" style="background:var(--acc)">${hvCookIc('scene')}</span><div><b>${s.recipes.length} recipe${s.recipes.length === 1 ? '' : 's'} from ${esc(s.agent.name)}</b><small>“${esc(q)}”</small></div><span class="val">${hvCookIc('ret')}</span></button>`
         : `<button class="sx-row hi" data-sx="ask"><span class="sq" style="background:var(--acc)">${hvCookIc('scene')}</span><div><b>Ask ${esc(ag.name)}</b><small>“${esc(q)}”</small></div><span class="val">${hvCookIc('ret')}</span></button>`;
       return `<div class="sx-grp">${row}</div>${matchesHtml(q)}`; }
+    const openedBlock = () => { const a = hvCookOpenedGet(); if (!a.length) return '';
+      return `<div class="sx-gh">Recently opened</div><div class="sx-grp">${a.map((x, i) => `<button class="sx-row" data-sx="opened" data-i="${i}"><span class="sq" style="background:#8e8e93">${hvCookIc('flame')}</span><div><b>${esc(x.name)}</b><small>${esc(relTime(x.at || 0))}</small></div></button>`).join('')}</div>`; };
     if (sx.focus) { const rec = hvCookLsGet(HV_COOK_LS.recent, []).filter(x => x && x.q).slice(0, 3);
       const L = `<div class="sx-gh">Try asking ${esc(ag.name)}</div><div class="sx-grp">${HV_COOK_SUG.map(x => `<button class="sx-row" data-sx="sug" data-q="${esc(x[0])}"><span class="sq" style="background:${x[1]}">${hvCookIc(x[2])}</span><span style="flex:1;min-width:0">${esc(x[0])}</span><span class="val">${hvCookIc('ret')}</span></button>`).join('')}</div>`;
       const Rr = (rec.length ? `<div class="sx-gh">Recent searches</div><div class="sx-grp">${rec.map(x => `<button class="sx-row" data-sx="rec" data-q="${esc(x.q)}"><span class="sq" style="background:#8e8e93">${hvCookIc('search')}</span><div><b>${esc(x.q)}</b><small>${esc(relTime(x.t || 0))}</small></div></button>`).join('')}</div>` : '')
+        + openedBlock()
         + `<div class="sx-t sx-note"><i class="sx-orb${ag.builtin ? ' w' : ''}"></i><p><b>How it works</b>Your question goes to your default Assist agent in Home Assistant. Recipes it finds are listed here, and you choose what to save.</p></div>`;
       h = `<div class="sx-two"><div style="flex:1.25">${L}</div><div>${Rr}</div></div>`;
       if (n) h += `<div class="sx-sech" style="margin-top:6px"><b>Saved recipes</b><span>${n} recipe${n === 1 ? '' : 's'}</span></div><div class="sx-og mini">${tilesHtml(list)}</div>`; return h; }
-    if (!n) return `<div class="sx-emp"><b>No recipes yet</b><span>Ask an Assist agent above and tap Save to keep a recipe here. Recipes can also be set in the Home Screen card's YAML (Settings › Cooking).</span></div>`;
+    if (!n) { const op = openedBlock(); return (op ? op : '') + `<div class="sx-emp"><b>No recipes yet</b><span>Ask an Assist agent above and tap Save to keep a recipe here. Recipes can also be set in the Home Screen card's YAML (Settings › Cooking).</span></div>`; }
     const web = cfg.recipes.some(r => r.web);
-    return `<div class="sx-sech"><b>Saved recipes</b><span>${n} recipe${n === 1 ? '' : 's'}${web ? ` · ${hvCookIc('globe')} = found with search` : ''}</span></div><div class="sx-og">${tilesHtml(list)}</div>`; };
+    return `${openedBlock()}<div class="sx-sech"><b>Saved recipes</b><span>${n} recipe${n === 1 ? '' : 's'}${web ? ` · ${hvCookIc('globe')} = found with search` : ''}</span></div><div class="sx-og">${tilesHtml(list)}</div>`; };
   const skCard = () => '<div class="sx-sk"><div class="t"><div class="im2"></div><div style="flex:1;display:flex;flex-direction:column;gap:10px"><i style="height:20px;width:88%"></i><i style="height:14px;width:52%"></i><i style="height:14px;width:36%;margin-top:auto"></i></div></div><i style="height:14px;width:96%;margin-top:14px"></i><i style="height:14px;width:70%;margin-top:8px"></i><i style="height:44px;width:100%;margin-top:auto;border-radius:14px"></i></div>';
-  const cardHtml = (x, i) => hvCookCard(x, i, isSaved(x));
+  const cardHtml = (x, i) => hvCookCard(x, i, isSaved(x), true);
   const searchBody = () => { const s = sx.s; if (!s) return ''; const ag = s.agent, q = s.q;
     if (s.phase === 'asking') { const stp = s.step || 1;
       return `<div class="sx-t sx-stat"><div class="sx-bigorb"><i class="sx-orb"></i><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="34" fill="none" stroke="#8a7ff0" stroke-opacity=".25" stroke-width="4"/><path d="M38 4a34 34 0 0 1 34 34" fill="none" stroke="var(--acc)" stroke-width="4" stroke-linecap="round"/></svg></div><div><h2>Asking Assist…</h2><p>${esc(ag.name)} is looking for “${esc(q)}”</p></div>
-<div class="sx-steps"><div class="dn">${hvCookIc('check')}Sent your question</div><div class="${stp > 1 ? 'dn' : ''}">${stp > 1 ? hvCookIc('check') : hvCookIc('globe')}Searching the web…</div><div class="${stp > 1 ? '' : 'nx'}">${hvCookIc('list')}Putting recipes together</div></div></div><div class="sx-rg" data-sk>${Array.from({ length: 4 }, skCard).join('')}</div>`; }
+<div class="sx-steps"><div class="dn">${hvCookIc('check')}Sent your question</div><div class="${stp > 1 ? 'dn' : ''}">${stp > 1 ? hvCookIc('check') : hvCookIc('globe')}Searching the web…</div><div class="${stp > 1 ? '' : 'nx'}">${hvCookIc('list')}Putting recipes together</div></div></div><div class="sx-rg" data-sk>${Array.from({ length: HV_COOK_ASK_N }, skCard).join('')}</div>`; }
     if (s.phase === 'results') return `<div class="sxc sx-rg${s.recipes.length > 4 ? ' many' : ''}">${s.recipes.map(cardHtml).join('')}</div>`;
     let left = '';
     if (s.phase === 'noweb') left += (s.text ? `<div class="sx-t sx-bub"><i class="sx-orb w"></i><div><div class="lab">${esc(ag.name)} says</div><div class="tx">${esc(s.text)}</div></div></div>` : '')
@@ -8029,7 +8041,7 @@ function hvOpenCooking(hub, app, at, opt) {
       else if (r.kind === 'noweb') { capSet(ag.id, 'no'); Object.assign(s, { phase: 'noweb', text: r.text }); }
       else if (r.kind === 'raw') Object.assign(s, { phase: 'raw', text: r.text }); else Object.assign(s, { phase: 'error', msg: r.msg, quota: r.quota, timeout: r.kind === 'timeout' });
       sx.s = s; if (st.view === 'list' || st.view === 'search') sxPaint(); else toast('The recipe search finished'); };
-    const msg = { type: 'assist_pipeline/run', start_stage: 'intent', end_stage: 'intent', input: { text: hvCookPrompt(q, 4) }, conversation_id: sx.convId || null }; if (ag.id) msg.pipeline = ag.id;
+    const msg = { type: 'assist_pipeline/run', start_stage: 'intent', end_stage: 'intent', input: { text: hvCookPrompt(q, HV_COOK_ASK_N) }, conversation_id: sx.convId || null }; if (ag.id) msg.pipeline = ag.id;
     sx.to = setTimeout(() => finish({ kind: 'timeout' }), HV_COOK_ASK_MS);
     try { const p = H().connection.subscribeMessage(ev => { if (done || tok !== sx.tok) return; const d = (ev && ev.data) || {};
         if (ev.type === 'intent-progress') { if (sx.s && sx.s.phase === 'asking' && sx.s.step < 2) { sx.s.step = 2; if (st.view === 'search') sxPaint(); } }
@@ -8040,8 +8052,10 @@ function hvOpenCooking(hub, app, at, opt) {
       Promise.resolve(p).then(u => { if (typeof u !== 'function') return; if (done || tok !== sx.tok) { try { u(); } catch (e) {} } else if (sx.unsub === p) sx.unsub = u; }, e => finish({ kind: 'error', msg: String(e && e.message || e || '').slice(0, 160) })); }
     catch (e) { finish({ kind: 'error', msg: String(e && e.message || e || '').slice(0, 160) }); } };
   const saveRes = i => { const s = sx.s, x = s && s.recipes && s.recipes[i]; if (!x || isSaved(x)) return; if (!hvCookSaveRecipe(x)) { toast('Couldn\'t save on this iPad (storage is full)'); return; } sx.just = x.key; sx.savedMsg = x.name; cfg = getCfg(); sxPaint(); };
+  const openRecipe = x => { if (!x) return; const k = cfg.recipes.findIndex(r => r.key && r.key === x.key); if (k >= 0) { st.r = k; st.ext = null; } else { st.r = -1; st.ext = x; } hvCookOpenedPush(R() || x); };
+  const openRes = i => { const s = sx.s, x = s && s.recipes && s.recipes[i]; if (!x) return; openRecipe(x); go('ov'); };
   const goRes = i => { const s = sx.s, x = s && s.recipes && s.recipes[i]; if (!x) return; if (!x.steps.length) { toast('This recipe has no steps to cook'); return; }
-    const k = cfg.recipes.findIndex(r => r.key && r.key === x.key); if (k >= 0) { st.r = k; st.ext = null; } else { st.r = -1; st.ext = x; } go('sv', 0); };
+    openRecipe(x); go('sv', 0); };
   const sxAct = t => { const a = t.dataset.sx, inp = root.querySelector('.sx-sf input'), q = sx.q.trim();
     if (a === 'orb') { sx.picker = !sx.picker; sxPaint(); return; }
     if (a === 'pill') { if (q) askSx(); else { sx.picker = !sx.picker; sxPaint(); } return; }
@@ -8053,7 +8067,8 @@ function hvOpenCooking(hub, app, at, opt) {
     else if (a === 'cancel') { sx.tok++; endRun(); sx.s = null; sx.picker = false; st.view = 'list'; sxPaint(); }
     else if (a === 'change') { sx.picker = !sx.picker; sxPaint(); }
     else if (a === 'viewsaved') { sx.savedMsg = ''; sx.q = ''; if (inp) inp.value = ''; sx.s = null; st.view = 'list'; sx.focus = false; sxPaint(); }
-    else if (a === 'save') saveRes(Number(t.dataset.i)); else if (a === 'go') goRes(Number(t.dataset.i)); };
+    else if (a === 'save') saveRes(Number(t.dataset.i)); else if (a === 'go') goRes(Number(t.dataset.i));
+    else if (a === 'opened') { const x = hvCookOpenedGet()[Number(t.dataset.i)]; if (!x) return; openRecipe(x); go('ov'); } };
   const pickAgent = id => { sx.agentId = id; hvCookLsSet(HV_COOK_LS.agent, id); sx.picker = false; sx.savedMsg = '';
     if (st.view === 'search' && sx.s && sx.s.phase !== 'results' && sx.s.phase !== 'asking') { sx.s = null; st.view = 'list'; } sxPaint(); };
   const paint = () => { if (!root) return; cfg = getCfg(); const r = R(); const x = root.getRootNode().querySelector('.x'); if (x) x.style.display = st.view === 'sv' ? 'none' : '';
@@ -8090,10 +8105,11 @@ ${cfg.voice ? `<div class="vh"><div class="m">${HV_COOK_SVG.mic}</div><div><b>Ha
   const dark = hub._config.appearance_home === true && hvMode(HV_THEMES.includes(hub._config.theme) ? hub._config.theme : HV_THEME_DEFAULT, H()) === 'night';
   const s = hub._openSheet({ label: 'Cooking', edit: null, day: !dark, dayBg: '#f2f2f7', bg: dark ? '#000' : '#f2f2f7', onClose: () => { clearInterval(iv); clearTimeout(tstT); clearTimeout(blurT); sx.tok++; endRun(); awake(false); removeEventListener('keydown', onKey, true); root = null; },
     build: bd => { const sty = document.createElement('style'); sty.textContent = HV_COOK_CSS + HV_COOK_SX_CSS; bd.appendChild(sty); root = document.createElement('div'); root.className = dark ? 'ck dk' : 'ck'; bd.appendChild(root);
-      root.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-a],[data-r],[data-go],[data-t],[data-sx],[data-ag]'); if (!t || t.disabled) return; const a = t.dataset.a;
+      root.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-src-link]')) return; const t = e.target.closest && e.target.closest('[data-a],[data-r],[data-go],[data-t],[data-sx],[data-ag],[data-open-res]'); if (!t || t.disabled) return; const a = t.dataset.a;
         if (t.dataset.ag != null) { pickAgent(t.dataset.ag); return; }
         if (t.dataset.sx) { sxAct(t); return; }
-        if (t.dataset.r != null) { st.r = Number(t.dataset.r); st.ext = null; go('ov'); return; }
+        if (t.dataset.openRes != null) { openRes(Number(t.dataset.openRes)); return; }
+        if (t.dataset.r != null) { st.r = Number(t.dataset.r); st.ext = null; openRecipe(R()); go('ov'); return; }
         if (t.dataset.go != null) { go('sv', Number(t.dataset.go)); return; }
         if (t.dataset.t) { const card = t.closest('.tmr'), r = R(); if (t.dataset.t === 'start' && card && card.dataset.ns != null) { const i = Number(card.dataset.ns), sp = r.steps[i]; HVCOOK.start(key(i), sp.timer.label || `Step ${i + 1}`, sp.timer.minutes); }
           else { const tm = card && HVCOOK.t.get(card.dataset.tk); if (!tm) return; if (t.dataset.t === 'pause') HVCOOK.pause(tm); else if (t.dataset.t === 'add') HVCOOK.add(tm, 60000); else if (t.dataset.t === 'stop') HVCOOK.stop(tm.key); }
@@ -8106,7 +8122,8 @@ ${cfg.voice ? `<div class="vh"><div class="m">${HV_COOK_SVG.mic}</div><div><b>Ha
       root.addEventListener('input', e => { if (!e.target.matches || !e.target.matches('.sx-sf input')) return; sx.q = e.target.value; if (!sx.q.trim()) sx.picker = false; sx.savedMsg = ''; sxPaint(); });
       root.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('.sx-sf input')) { clearTimeout(blurT); if (!sx.focus) { sx.focus = true; if (st.view === 'list') sxPaint(); } } });
       root.addEventListener('focusout', e => { if (e.target.matches && e.target.matches('.sx-sf input')) { clearTimeout(blurT); blurT = setTimeout(() => { sx.focus = false; if (root && st.view === 'list') sxPaint(); }, 220); } });
-      root.addEventListener('keydown', e => { if (e.target.matches && e.target.matches('.sx-sf input') && e.key === 'Enter') { e.preventDefault(); askSx(); } });
+      root.addEventListener('keydown', e => { if (e.target.matches && e.target.matches('.sx-sf input') && e.key === 'Enter') { e.preventDefault(); askSx(); return; }
+        if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.getAttribute && e.target.getAttribute('data-open-res') != null) { e.preventDefault(); openRes(Number(e.target.getAttribute('data-open-res'))); } });
       // the step view's own drag: swipe left / right for the next / previous step
       let sx0 = null; root.addEventListener('touchstart', e => { sx0 = st.view === 'sv' && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
       root.addEventListener('touchend', e => { if (!sx0) return; const t = e.changedTouches[0], dx = t.clientX - sx0.x, dy = t.clientY - sx0.y; sx0 = null; if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) root.querySelector(dx < 0 ? '[data-a=next]' : '[data-a=back]').click(); }, { passive: true });
