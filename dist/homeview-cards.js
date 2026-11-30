@@ -5633,7 +5633,7 @@ function hvSheet(o) { // o: { parent, launch() -> [els], label, bg, build(bd, fr
   const fabs = [...document.querySelectorAll('homeview-edit-fab')]; fabs.forEach(f => { f.style.visibility = 'hidden'; });
   const sideL = o.side === 'left'; // swipe-open Home: the sheet comes from the left (moving right), instead of up from the bottom
   const L = () => (o.launch ? o.launch() : []).filter(Boolean), H = () => sh.offsetHeight || vh, W = () => sh.offsetWidth || vw, MAX = () => sideL ? W() : H();
-  let dyNow = 0, closed = false;
+  let dyNow = 0, closed = false, closeAt = 0;
   const apply = (dy, anim, dur) => { dyNow = dy; const m = MAX(), p = Math.max(0, Math.min(1, 1 - dy / m)), d = (dur || 0.45) + 's ' + SHEET_EASE;
     sh.style.transition = anim ? 'transform ' + d : 'none'; sh.style.transform = sideL ? `translate3d(${(-dy).toFixed(1)}px,0,0)` : `translate3d(0,${dy.toFixed(1)}px,0)`;
     scrim.style.transition = anim ? 'opacity ' + d : 'none'; scrim.style.opacity = p.toFixed(3);
@@ -5646,7 +5646,9 @@ function hvSheet(o) { // o: { parent, launch() -> [els], label, bg, build(bd, fr
   const key = k => { if (k.key === 'Escape' && !sr.querySelector('homeview-room-picker') && !hvDialogOpen()) close(); };
   const dropGrab = () => { try { grab.removeEventListener('pointerdown', onGrabDown, { capture: true }); grab.removeEventListener('pointerup', onGrabUp, { capture: true }); grab.removeEventListener('dblclick', onGrabDbl); } catch (e) {} };
   const close = () => { if (closed) return;
-    if (typeof o.beforeClose === 'function') { let keep = false; try { keep = o.beforeClose() === false; } catch (e) {} if (keep) { apply(0, true, 0.32); return; } }
+    const now = Date.now(); if (closeAt && now - closeAt < 400) return;
+    try { host.__hvCloses = (host.__hvCloses || 0) + 1; window.__hvSheetCloses = (window.__hvSheetCloses || 0) + 1; } catch (e) {}
+    if (typeof o.beforeClose === 'function') { let keep = false; try { keep = o.beforeClose() === false; } catch (e) {} if (keep) { closeAt = now; apply(0, true, 0.32); return; } }
     closed = true; dropGrab(); removeEventListener('keydown', key); const dur = Math.max(0.2, 0.36 * (1 - dyNow / MAX()));
     apply(MAX(), true, dur); setTimeout(() => { for (const el of L()) { el.style.transition = ''; el.style.transform = ''; el.style.borderRadius = ''; el.style.transformOrigin = ''; }
       host.remove(); fabs.forEach(f => { f.style.visibility = ''; }); if (o.onClose) o.onClose(); }, dur * 1000 + 30); };
