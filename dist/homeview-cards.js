@@ -7514,6 +7514,7 @@ const hvCookDnsFail = r => /enotfound|eai_again|getaddrinfo|nxdomain|err_name_no
 const hvCookApiCache = new Map();
 const hvCookDishStop = /^(classic|homemade|home-?style|easy|best|loaded|cheesy|supreme|recipe|recipes|style|baked|grilled|oven|roasted|fried|quick|simple|perfect|ultimate|super|pulled|bbq|barbecue|spicy|fresh|world|famous|authentic|original|copycat|healthy|creamy|crispy|the|and|with|for|from)$/i;
 const hvCookDishWord = name => { const w = String(name || '').split(/[^A-Za-z]+/).filter(x => x.length > 2 && !hvCookDishStop.test(x)); return (w[w.length - 1] || '').toLowerCase(); };
+const hvCookDishMods = name => { const dish = hvCookDishWord(name); return String(name || '').split(/[^A-Za-z]+/).filter(x => x.length > 2 && !hvCookDishStop.test(x) && x.toLowerCase() !== dish).map(x => x.toLowerCase()); };
 const hvCookImgKey = u => { try { const path = new URL(u).pathname; return (path.split('/').filter(Boolean).pop() || path).toLowerCase(); } catch (e) { return String(u || '').toLowerCase(); } };
 const hvCookFetchJson = async (url, ms) => {
   const u = hvCookHttpUrl(url); if (!u) return null;
@@ -7533,27 +7534,35 @@ const hvCookMealDbSearch = async (q, ms) => {
   const meals = d && d.meals; if (!Array.isArray(meals)) return [];
   const out = []; for (const m of meals) { const u = hvCookHttpUrl(m && m.strMealThumb); if (u && !hvCookImgBadUrl(u)) out.push({ name: String((m && m.strMeal) || ''), url: u }); } return out; };
 const hvCookNormName = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const hvCookTitleHasDish = (resultName, cardTitle) => {
+  const res = hvCookNormName(resultName), full = hvCookNormName(cardTitle), dish = hvCookDishWord(cardTitle);
+  if (!res) return false;
+  if (full && res.includes(full)) return true;
+  if (dish) { const re = new RegExp('(?:^| )' + dish.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + 's?(?: |$)'); if (re.test(res)) return true; }
+  return false; };
 const hvCookMealDbPick = (meals, title, used) => {
   const t = hvCookNormName(title);
-  const scored = (meals || []).map(m => { const n = hvCookNormName(m.name); let sc = 0; if (n && t && n === t) sc = 5; else if (n && t && (n.includes(t) || t.includes(n))) sc = 3; else if (n && t && n.split(' ').some(w => w.length > 3 && t.split(' ').includes(w))) sc = 1; return { m, sc }; }).sort((a, b) => b.sc - a.sc);
+  const ok = (meals || []).filter(m => hvCookTitleHasDish(m.name, title));
+  const scored = ok.map(m => { const n = hvCookNormName(m.name); let sc = 0; if (n && t && n === t) sc = 5; else if (n && t && (n.includes(t) || t.includes(n))) sc = 3; else sc = 1; return { m, sc }; }).sort((a, b) => b.sc - a.sc);
   const out = []; for (const { m } of scored) { if (!used.has(hvCookImgKey(m.url))) out.push(m.url); } return out; };
 const hvCookWikiSummary = async (title, ms) => {
-  const s = String(title || '').trim(); if (s.length < 2) return '';
+  const s = String(title || '').trim(); if (s.length < 2) return null;
   const d = await hvCookFetchJson('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(s.replace(/\s+/g, '_')), ms);
-  if (!d || d.type === 'disambiguation' || (d.type && String(d.type).indexOf('not_found') >= 0) || d.title == null && !d.thumbnail) return '';
+  if (!d || d.type === 'disambiguation' || (d.type && String(d.type).indexOf('not_found') >= 0) || d.title == null && !d.thumbnail) return null;
   const u = (d.originalimage && d.originalimage.source) || (d.thumbnail && d.thumbnail.source) || '';
-  const http = hvCookHttpUrl(u); return http && !hvCookImgBadUrl(http) ? http : ''; };
+  const http = hvCookHttpUrl(u); return http && !hvCookImgBadUrl(http) ? { title: String(d.title || s), url: http } : null; };
 const hvCookCommonsSearch = async (q, ms) => {
   const s = String(q || '').trim(); if (s.length < 3) return [];
   const d = await hvCookFetchJson('https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=20&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=800&gsrsearch=' + encodeURIComponent(s + ' filetype:bitmap'), ms);
   const pages = d && d.query && d.query.pages; if (!pages) return [];
-  const esc = s.replace(/[^A-Za-z0-9]+/g, '\\b\\w*');
-  const want = new RegExp('\\b' + (esc || s) + 's?\\b', 'i');
+  const bits = hvCookNormName(s).split(' ').filter(Boolean);
   const skip = /inventor|portrait|footballer|given.?name|headshot|autograph/i;
+  const titleOk = fileTitle => { const n = hvCookNormName(String(fileTitle || '').replace(/^file:/i, ''));
+    return !!(bits.length && n && bits.every(w => (' ' + n + ' ').indexOf(' ' + w + ' ') >= 0 || (' ' + n + ' ').indexOf(' ' + w + 's ') >= 0)); };
   const list = Object.keys(pages).map(k => pages[k]).sort((a, b) => (a.index || 99) - (b.index || 99));
   const out = [];
   for (const p of list) { const title = String(p.title || ''), ii = (p.imageinfo && p.imageinfo[0]) || {};
-    if (!/^image\/(jpeg|png|webp)$/i.test(ii.mime || '') || skip.test(title) || !want.test(title)) continue;
+    if (!/^image\/(jpeg|png|webp)$/i.test(ii.mime || '') || skip.test(title) || !titleOk(title)) continue;
     const u = hvCookHttpUrl(ii.thumburl || ii.url);
     if (!u || hvCookImgBadUrl(u) || (ii.thumbwidth && ii.thumbwidth < HV_COOK_IMG_MIN) || (ii.thumbheight && ii.thumbheight < HV_COOK_IMG_MIN)) continue;
     out.push(u); }
@@ -7563,12 +7572,14 @@ const hvCookTryArts = async (cands, used, ms) => {
     if (!(await hvCookImgLoads(u, Math.min(2500, ms)))) continue; if (used.has(k)) continue; used.add(k); return u; }
   return ''; };
 const hvCookFallbackImage = async (recipe, used, ms) => {
-  const title = String((recipe && (recipe.name || recipe.title)) || '').trim(), dish = hvCookDishWord(title), budget = Math.max(400, ms || 2500);
+  const title = String((recipe && (recipe.name || recipe.title)) || '').trim(), dish = hvCookDishWord(title), mods = hvCookDishMods(title), budget = Math.max(400, ms || 2500);
+  const wikiOk = async q => { const w = await hvCookWikiSummary(q, budget); if (!w || !hvCookTitleHasDish(w.title, title)) return ''; return hvCookTryArts([w.url], used, budget); };
   if (title) { const u = await hvCookTryArts(hvCookMealDbPick(await hvCookMealDbSearch(title, budget), title, used), used, budget); if (u) return u; }
   if (dish && hvCookNormName(dish) !== hvCookNormName(title)) { const u = await hvCookTryArts(hvCookMealDbPick(await hvCookMealDbSearch(dish, budget), title, used), used, budget); if (u) return u; }
-  if (title) { const u = await hvCookTryArts([await hvCookWikiSummary(title, budget)], used, budget); if (u) return u; }
-  if (dish && hvCookNormName(dish) !== hvCookNormName(title)) { const u = await hvCookTryArts([await hvCookWikiSummary(dish, budget)], used, budget); if (u) return u; }
-  if (dish) { const u = await hvCookTryArts(await hvCookCommonsSearch(dish, budget), used, budget); if (u) return u; }
+  if (title && hvCookNormName(title) !== hvCookNormName(dish)) { const u = await wikiOk(title); if (u) return u; }
+  if (dish) { for (let i = mods.length - 1; i >= 0; i--) { const u = await hvCookTryArts(await hvCookCommonsSearch(mods[i] + ' ' + dish, budget), used, budget); if (u) return u; }
+    const u = await wikiOk(dish); if (u) return u;
+    const c = await hvCookTryArts(await hvCookCommonsSearch(dish, budget), used, budget); if (c) return c; }
   return ''; };
 const hvCookResolveOne = async (recipe, hass, ms, used) => {
   const t0 = Date.now(), url = hvCookHttpUrl(recipe && recipe.url), left = () => Math.max(300, (ms || HV_COOK_PHOTO_MS) - (Date.now() - t0));
