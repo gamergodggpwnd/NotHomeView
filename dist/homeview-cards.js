@@ -5637,11 +5637,26 @@ function hvSheet(o) { // o: { parent, launch() -> [els], label, bg, build(bd, fr
   sh.getBoundingClientRect(); requestAnimationFrame(() => requestAnimationFrame(() => apply(0, true, 0.5)));
   setTimeout(() => dispatchEvent(new Event('hv-layout')), 60); setTimeout(() => dispatchEvent(new Event('hv-layout')), 560);
   const key = k => { if (k.key === 'Escape' && !sr.querySelector('homeview-room-picker') && !hvDialogOpen()) close(); };
-  const close = () => { if (closed) return; closed = true; removeEventListener('keydown', key); const dur = Math.max(0.2, 0.36 * (1 - dyNow / MAX()));
+  const dropGrab = () => { try { grab.removeEventListener('pointerdown', onGrabDown, { capture: true }); grab.removeEventListener('pointerup', onGrabUp, { capture: true }); grab.removeEventListener('dblclick', onGrabDbl); } catch (e) {} };
+  const close = () => { if (closed) return; closed = true; dropGrab(); removeEventListener('keydown', key); const dur = Math.max(0.2, 0.36 * (1 - dyNow / MAX()));
     apply(MAX(), true, dur); setTimeout(() => { for (const el of L()) { el.style.transition = ''; el.style.transform = ''; el.style.borderRadius = ''; el.style.transformOrigin = ''; }
       host.remove(); fabs.forEach(f => { f.style.visibility = ''; }); if (o.onClose) o.onClose(); }, dur * 1000 + 30); };
   sr.querySelector('.x').addEventListener('click', close); addEventListener('keydown', key);
   if (o.edit) hvPen(sr.querySelector('.x'), o.edit); // 1.32.0: edit pencil (admins)
+  // Double-tap or dblclick on the grab bar closes the sheet. A single tap does nothing; a swipe is not a tap.
+  let grabLast = 0, grabX = 0, grabY = 0, grabDown = null;
+  const onGrabDown = e => { if (e.button) return; grabDown = { x: e.clientX, y: e.clientY }; };
+  const grabDouble = (x, y) => { const now = Date.now();
+    if (grabLast && now - grabLast < 420 && Math.hypot(x - grabX, y - grabY) < 28) { grabLast = 0; close(); return true; }
+    grabLast = now; grabX = x; grabY = y; return false; };
+  const onGrabUp = e => { if (e.button) return; const d0 = grabDown; grabDown = null;
+    if (d0 && Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 14) { grabLast = 0; return; }
+    if (g && g.on) { grabLast = 0; return; }
+    grabDouble(e.clientX, e.clientY); };
+  const onGrabDbl = e => { e.preventDefault(); e.stopPropagation(); close(); };
+  grab.addEventListener('pointerdown', onGrabDown, { capture: true });
+  grab.addEventListener('pointerup', onGrabUp, { capture: true });
+  grab.addEventListener('dblclick', onGrabDbl);
   // drag to dismiss: from the pill / top strip, or anywhere while the content under the finger is scrolled to the top
   // left-entering sheets (swipe-open Home): mid-screen swipes are never tracked (device paging). Close by swiping down
   // on the grab/top, or swiping left from a thin right-edge strip (like going back a page). The strip stays narrow so a
@@ -7724,6 +7739,12 @@ const HV_COOK_CSS = `.ck{position:absolute;inset:0;color:#3c3c43;font-family:${F
  .ov{grid-template-columns:1fr;grid-template-rows:34% 1fr;gap:24px;padding:24px}.ov .rp{padding-top:0}
  .sv{grid-template-columns:1fr;grid-template-rows:auto auto auto auto auto;padding:32px 32px 32px;overflow-y:auto}.sv .main{grid-row:3;overflow:visible}
  .sv .tms{grid-column:1;grid-row:4;margin-top:28px;overflow:visible}.sv .nav{grid-row:5}.sv .vh{display:none}
+}
+@media (max-width: 480px) {
+ .ov .meta{gap:6px}
+ .ov .meta div{padding:8px 6px}
+ .ov .meta b{font-size:15px;letter-spacing:-.04em;overflow:visible;text-overflow:clip}
+ .ov .meta span{font-size:11px}
 }
 .ck.dk{background:#000;color:#f5f5f7}.ck.dk .tl,.ck.dk .ov .meta div,.ck.dk .tmr,.ck.dk .sv .nav .bk,.ck.dk .sv .vh,.ck.dk .sv .cx,.ck.dk .sv .ing span,.ck.dk .ls .rc,.ck.dk .emp pre{background:#1c1c1e;color:#f5f5f7;box-shadow:none}
 .ck.dk h1,.ck.dk .sv .big,.ck.dk .ls h1,.ck.dk .emp h2{color:#f5f5f7}.ck.dk .sub,.ck.dk .ov .meta span,.ck.dk .tmr .l,.ck.dk .ov .ingr p,.ck.dk .ov .ingr b span,.ck.dk .ls .rc span,.ck.dk .sv .vh span,.ck.dk .emp p{color:rgba(235,235,245,.6)}
