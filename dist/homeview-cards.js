@@ -122,7 +122,7 @@ function hvViewTheme(cfg, v) {
   const find = (o, d = 0) => { if (!o || typeof o !== 'object' || d > 14) return '';
     if (Array.isArray(o)) { for (const x of o) { const r = find(x, d + 1); if (r) return r; } return ''; }
     if (o.type === 'custom:homeview-grid-card' && HV_THEMES.includes(o.theme)) return o.theme;
-    if (o.type === 'custom:homeview-myhome-card') return 'night'; // My Home is always the dark glass page
+    // My Home follows the dashboard Light/Dark setting, same as the other apps (dark glass is unchanged)
     for (const k of ['sections', 'cards', 'card', 'elements']) if (o[k]) { const r = find(o[k], d + 1); if (r) return r; } return ''; };
   const hub = cfg ? hvHubCfgOf(cfg) : null;
   return find(v) || (hub ? (HV_THEMES.includes(hub.theme) ? hub.theme : HV_THEME_DEFAULT) : 'night'); }
@@ -8427,7 +8427,8 @@ const HV_SET_ACTS = {
 const HV_SET_CSS = `
 .se{--fg:#fff;--fg2:rgba(235,235,245,.6);--fg3:rgba(235,235,245,.3);--card:#1c1c1e;--sep:rgba(84,84,88,.65);--blue:#0a84ff;--on:#30d158;--off:rgba(120,120,128,.32);--fld:rgba(118,118,128,.24);--sel:#0a84ff;
  color:var(--fg);font-family:${FONT};font-size:17px;max-width:1240px;margin:0 auto;-webkit-user-select:none;user-select:none;box-sizing:border-box}
-:host([hv-day]) .se{--fg:#000;--fg2:rgba(60,60,67,.6);--fg3:rgba(60,60,67,.3);--card:#fff;--sep:rgba(60,60,67,.2);--blue:#007aff;--on:#34c759;--off:rgba(120,120,128,.16);--fld:rgba(118,118,128,.12);--sel:#007aff}
+:host([hv-day]) .se{--fg:#3c3c43;--fg2:rgba(60,60,67,.6);--fg3:rgba(60,60,67,.3);--card:#fff;--sep:rgba(60,60,67,.12);--blue:#0a84ff;--on:#3f3399;--off:rgba(120,120,128,.16);--fld:rgba(118,118,128,.12);--sel:#cdc6ef}
+:host([hv-day]) .sr.on{color:#3f3399;font-weight:600}
 .se.wide{display:grid;grid-template-columns:minmax(280px,330px) minmax(0,1fr);column-gap:30px;height:100%}
 .side,.pane{min-width:0;box-sizing:border-box}.se.wide .side,.se.wide .pane{overflow-y:auto;overscroll-behavior:contain;padding:0 2px 30px;scrollbar-width:none}
 .se.wide .side::-webkit-scrollbar,.se.wide .pane::-webkit-scrollbar{display:none}
@@ -9185,6 +9186,23 @@ function hvOpenCalApp(hub, app) {
 .cv .nb{font-size:12px;font-weight:700;color:#fff;background:var(--nbb);padding:3px 8px;border-radius:8px;margin-left:8px;vertical-align:2px}
 .cv .who{margin-left:auto;display:flex;flex:none;padding-left:8px}.cv .pa{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:700;border:2px solid var(--ct);margin-left:-8px;box-sizing:border-box}
 @media (max-width:700px){.cv{grid-template-columns:1fr;padding:8px 16px 0;overflow-y:auto}.cv .lc{display:none}}
+
+:host([hv-day]){color:#3c3c43}
+:host([hv-day]) .win{background:#fff;color:#3c3c43}
+:host([hv-day]) .ib{background:#fff;color:#3c3c43;box-shadow:0 1px 2px rgba(0,0,0,.04),0 4px 12px rgba(30,30,60,.08);border:1px solid rgba(60,60,67,.06)}
+:host([hv-day]) .ib[aria-pressed="true"]{background:#cdc6ef;color:#3f3399}
+:host([hv-day]) .seg{background:rgba(118,118,128,.12)}
+:host([hv-day]) .seg button{color:#3c3c43}
+:host([hv-day]) .seg button[aria-pressed="true"]{background:#cdc6ef;color:#3f3399;font-weight:600}
+:host([hv-day]) .srch{background:rgba(118,118,128,.12);color:rgba(60,60,67,.6)}
+:host([hv-day]) .srch input{color:#3c3c43}
+:host([hv-day]) .today{color:#ff3b30}
+:host([hv-day]) .ttl{color:#3c3c43}
+:host([hv-day]) .err{color:#c93400}
+:host([hv-day]) .hint{color:rgba(60,60,67,.35)}
+:host([hv-day]) .mhead{color:rgba(60,60,67,.45)}
+:host([hv-day]) .wk{border-top-color:rgba(60,60,67,.12)}
+:host([hv-day]) .sun,:host([hv-day]) .pg .d0,:host([hv-day]) .wk > :first-child{background:rgba(242,242,247,.7)}
 </style>`;
   host.shadowRoot.innerHTML = css + `<div class="win" aria-label="Calendar">
 <div class="tb"><div class="left"><button class="ib" type="button" data-act="cal" aria-label="Calendar"><ha-icon icon="mdi:calendar-month"></ha-icon></button><button class="ib" type="button" data-act="list" aria-label="List"><ha-icon icon="mdi:format-list-bulleted"></ha-icon></button><button class="ib" type="button" data-act="add" aria-label="Add event"><ha-icon icon="mdi:plus"></ha-icon></button></div>
@@ -9195,7 +9213,9 @@ function hvOpenCalApp(hub, app) {
   let closed = false;
   // 2.0: Calendar is a Home Screen sheet like the other apps (full screen with Full-height popups on, grab bar, swipe down to close);
   // a drag inside the Add / event / calendar-filter panels never closes the app
-  const sheet = hub._openSheet({ label: 'Calendar', bg: '#000', day: false, dragOk: path => !path.some(n => n === addEl || n === detEl || n === fpop),
+  const calDay = hvMode(HV_THEMES.includes((hub._config || {}).theme) ? hub._config.theme : HV_THEME_DEFAULT, H()) === 'day';
+  host.toggleAttribute('hv-day', calDay);
+  const sheet = hub._openSheet({ label: 'Calendar', bg: calDay ? '#fff' : '#000', day: calDay, dayBg: '#fff', dragOk: path => !path.some(n => n === addEl || n === detEl || n === fpop),
     onClose: () => { closed = true; window.__hvCalOpen = false; removeEventListener('keydown', onKey); clearInterval(st.tick); },
     build: bd => { bd.style.padding = '0'; bd.style.overflow = 'hidden'; bd.appendChild(host); addEventListener('keydown', onKey); // before the sheet's own Escape
       return { set hass(h) { if (!st.tick) return; const sig = idsOf().map(id => { const s = h.states[id]; return s ? s.state + '|' + (s.attributes.message || '') + '|' + (s.attributes.start_time || '') + '|' + (s.attributes.end_time || '') : ''; }).join(';'); if (sig !== st.calSig) { st.calSig = sig; st.loadedKey = ''; ensure(); } } }; } });
@@ -9840,8 +9860,9 @@ class HVHubCard extends HTMLElement {
     // 1.30.7: a device page shown as a sheet follows the Device pages theme (from the live dashboard config, so a change shows at once)
     const live = HVT.cfg || cfg, lv = live && (live.views || []).find(x => String(x.path || '') === vp) || v;
     const mode = hvMode(hvViewTheme(live, lv), this._hass), day = mode === 'day';
+    const isMh = !!(lv && JSON.stringify(lv).includes('"custom:homeview-myhome-card"'));
     if (day) { hvThemeOver('day'); cards = cards.filter(x => !hvIsBgCard(x)); } // Day: the light grey sheet instead of the page's dark background card
-    this._openSheet({ label: v.title || a.name || vp, bg: v.background || '', day, dayBg: '#eeeef0', side: opt && opt.side, overSs: opt && opt.overSs, swipeDown: true, edit: this._penFn({ view: vp, dash }), onClose: () => { if (HVT.over) hvThemeOver(''); }, build: (bd, frame) => {
+    this._openSheet({ label: v.title || a.name || vp, bg: v.background || '', day, dayBg: (day && isMh && typeof MH_DAY_BG === 'string') ? MH_DAY_BG : '#eeeef0', side: opt && opt.side, overSs: opt && opt.overSs, swipeDown: true, edit: this._penFn({ view: vp, dash }), onClose: () => { if (HVT.over) hvThemeOver(''); }, build: (bd, frame) => {
       bd._hvOwnTheme = true; bd._hvThemeVal = mode; // the page's cards (and Page Grid tiles) follow this, not the Home Screen
       if (day) bd.style.cssText += ';' + HV_DAY_VARS + ';--primary-text-color:#1c1c1e;--secondary-text-color:rgba(60,60,67,.72)'; // native cards styled with the --hv-* colours
       const els = cards.map(c0 => { const cfg2 = c0.type === 'custom:homeview-grid-card' ? Object.assign({}, c0, { swipe_back: false, edge_sidebar: false, block_pull_refresh: false }) : c0;
@@ -11833,6 +11854,7 @@ const MH_POP_CSS = `.mhov{position:fixed;inset:0;z-index:7;font-family:${FONT};c
    Media: they only show state; a tap opens that device, or scrolls to it when there are several), Cameras › as a 2-column grid of true 16:9
    tiles (LIVE, name and status, a round full-screen button; a tap still opens the camera's own large view), Scenes › as a column on the right
    (the most recently run one in purple), then the rooms as before. Default layout = as before. */
+const MH_DAY_BG = 'radial-gradient(900px 640px at 12% 8%,#dccdf8 0,transparent 62%),radial-gradient(800px 700px at 96% 18%,#ffe3c4 0,transparent 60%),radial-gradient(1000px 700px at 38% 105%,#c3deff 0,transparent 60%),radial-gradient(640px 520px at 100% 100%,#f7c9df 0,transparent 60%),#e8e2f6';
 const MH_V2_CSS = `
 .w.v2{--t1:#fff;--t2:rgba(255,255,255,.66);--tb:linear-gradient(150deg,rgba(255,255,255,.15) 0%,rgba(255,255,255,.07) 100%);--tbd:1px solid rgba(255,255,255,.25);--abg:rgba(196,182,255,.46);--afg:#fff;padding:24px 40px 40px;container-type:inline-size}
 :host([hv-day]) .w.v2{--t1:#3c3c43;--t2:rgba(60,60,67,.6);--tb:#fff;--tbd:0 solid transparent;--abg:#cdc6ef;--afg:#3f3399;color:#3c3c43}
@@ -11903,6 +11925,21 @@ const MH_V2_CSS = `
   .v2g::-webkit-scrollbar{display:none}
   .w.v2 .cam.v16{flex:0 0 auto;width:78%;max-width:520px;height:auto;aspect-ratio:16/9;scroll-snap-align:start}
   .w.v2 .cam.v16:first-child{width:82%;max-width:560px}
+}
+/* Light daytime (mockup 08): white tiles, #3c3c43 text, purple active, glass only on badges + round buttons. Dark rules above stay as they are. */
+:host([hv-day]) .w.v2{background:transparent}
+:host([hv-day]) .v2st button,:host([hv-day]) .w.v2 .v2sc .sc,:host([hv-day]) .w.v2 .dv{box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 22px rgba(60,40,110,.08)}
+:host([hv-day]) .v2st .on span.v,:host([hv-day]) .v2st button.act span.v,:host([hv-day]) .v2st button.on span.v{color:var(--afg);opacity:.8}
+:host([hv-day]) .v2b button{background:rgba(255,255,255,.34);border:1px solid rgba(255,255,255,.75);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 4px 14px rgba(40,30,80,.12);-webkit-backdrop-filter:blur(3px) saturate(1.2);backdrop-filter:blur(3px) saturate(1.2)}
+@media (max-aspect-ratio: 4/5) {
+  :host([hv-day]) .v2st{display:grid;grid-template-columns:1fr 1fr;gap:12px;overflow:visible;padding-bottom:0}
+  :host([hv-day]) .v2st button{flex:unset;min-width:0;width:auto;height:68px;border-radius:26px;padding:0 16px}
+  :host([hv-day]) .v2st b{display:block;font-size:16px;font-weight:700}
+  :host([hv-day]) .v2st span.v{font-size:13px;font-weight:500;color:var(--t2)}
+  :host([hv-day]) .v2st .ic{width:38px;height:38px}
+  :host([hv-day]) .v2st .ic ha-icon{--mdc-icon-size:20px}
+  :host([hv-day]) .w.v2 .v2sc .sc{height:118px;border-radius:26px;padding:16px;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:0}
+  :host([hv-day]) .w.v2 .v2sc .sc b{font-size:17px;font-weight:700;white-space:normal;overflow:visible;text-overflow:clip}
 }`;
 const MH_FS_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/></svg>';
 class HVMyHomeCard extends HTMLElement {
