@@ -7790,8 +7790,8 @@ const HV_COOK_CSS = `.ck{position:absolute;inset:0;color:#3c3c43;font-family:${F
 .ov .st .n{width:30px;height:30px;border-radius:50%;background:#f2f2f7;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex:none}
 .ov .st .tx{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tmc{margin-left:auto;display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:12px;background:#cdc6ef;color:#3f3399;font-size:13px;font-weight:700;flex:none;white-space:nowrap}.tmc svg{width:15px;height:15px}
-.ov .ingr{flex:none;margin-top:16px;padding:16px 18px;display:flex;align-items:center;gap:14px;justify-content:space-between}
-.ov .ingr .it{min-width:0}.ov .ingr b{font-size:17px;font-weight:700}.ov .ingr b span{color:rgba(60,60,67,.6);font-weight:500}.ov .ingr p{margin:3px 0 0;font-size:14px;color:rgba(60,60,67,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ov .ingr{flex:none;margin-top:16px;padding:16px 18px;display:flex;flex-direction:column;align-items:stretch;gap:0}
+.ov .ingr .ih{display:flex;align-items:center;justify-content:space-between;gap:14px}.ov .ingr b{font-size:17px;font-weight:700}.ov .ingr b span{color:rgba(60,60,67,.6);font-weight:500}.ov .ingr .ig{list-style:none;margin:6px 0 0;padding:0}.ov .ingr .ig li{position:relative;padding:11px 0;font-size:16px;line-height:1.35;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}.ov .ingr .ig li+li::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:rgba(60,60,67,.12)}
 .ck .addl{display:flex;align-items:center;gap:6px;padding:10px 14px;border-radius:14px;background:#cdc6ef;color:#3f3399;font-weight:700;font-size:15px;white-space:nowrap;flex:none}.ck .addl svg{width:18px;height:18px}.ck .addl[aria-disabled=true]{opacity:.45;cursor:default}
 /* recipe list */
 .ls{position:absolute;inset:0;overflow-y:auto;padding:40px 40px 40px;overscroll-behavior:contain}
@@ -7846,8 +7846,8 @@ const HV_COOK_CSS = `.ck{position:absolute;inset:0;color:#3c3c43;font-family:${F
  .ov .meta span{font-size:11px}
 }
 .ck.dk{background:#000;color:#f5f5f7}.ck.dk .tl,.ck.dk .ov .meta div,.ck.dk .tmr,.ck.dk .sv .nav .bk,.ck.dk .sv .vh,.ck.dk .sv .cx,.ck.dk .sv .ing span,.ck.dk .ls .rc,.ck.dk .emp pre{background:#1c1c1e;color:#f5f5f7;box-shadow:none}
-.ck.dk h1,.ck.dk .sv .big,.ck.dk .ls h1,.ck.dk .emp h2{color:#f5f5f7}.ck.dk .sub,.ck.dk .ov .meta span,.ck.dk .tmr .l,.ck.dk .ov .ingr p,.ck.dk .ov .ingr b span,.ck.dk .ls .rc span,.ck.dk .sv .vh span,.ck.dk .emp p{color:rgba(235,235,245,.6)}
-.ck.dk .ov .st .n,.ck.dk .tmr .bt button{background:#2c2c2e;color:#f5f5f7}.ck.dk .ov .st+.st::before{background:rgba(84,84,88,.6)}.ck.dk .tmr .rg circle:first-child{stroke:#2c2c2e}
+.ck.dk h1,.ck.dk .sv .big,.ck.dk .ls h1,.ck.dk .emp h2{color:#f5f5f7}.ck.dk .sub,.ck.dk .ov .meta span,.ck.dk .tmr .l,.ck.dk .ov .ingr b span,.ck.dk .ls .rc span,.ck.dk .sv .vh span,.ck.dk .emp p{color:rgba(235,235,245,.6)}
+.ck.dk .ov .st .n,.ck.dk .tmr .bt button{background:#2c2c2e;color:#f5f5f7}.ck.dk .ov .st+.st::before{background:rgba(84,84,88,.6)}.ck.dk .ov .ingr .ig li+li::before{background:rgba(84,84,88,.6)}.ck.dk .tmr .rg circle:first-child{stroke:#2c2c2e}
 .ck.dk .tmc,.ck.dk .addl,.ck.dk .tmr.nxt{background:#3a3360;color:#d9d3ff}.ck.dk .tmr.nxt .t,.ck.dk .tmr.nxt .l,.ck.dk .tmr.nxt .ic{color:#d9d3ff}.ck.dk .tmr.nxt .bt button{background:#7a6cf0;color:#fff}.ck.dk .ov .start,.ck.dk .sv .nav .nx{background:#6e5fe8;color:#fff}
 .ck.dk .ov .save{background:#3a3360;color:#d9d3ff}.ck.dk .ov .save.done{background:transparent;color:#a99df2;box-shadow:inset 0 0 0 1.5px #a99df2}
 .ck.dk .sv .vh.listen .m,.ck.dk .sv .vh.hear .m{background:linear-gradient(140deg,#8a7ff0,#3f3399)}.ck.dk .sv .big em,.ck.dk .sv .lab,.ck.dk .ov .hd .all{color:#a99df2}
@@ -8219,7 +8219,7 @@ ${(() => { const start = `<button class="start" data-a="start"${r.steps.length ?
         const save = `<button class="save${on ? ' done' : ''}" data-a="saveov">${on ? hvCookIc('check') + 'Saved' : hvCookIc('bookmark') + 'Save Recipe'}</button>`;
         return `<div class="acts">${save}${start}</div>`; })()}
 ${r.steps.length ? `<div class="tl steps">${r.steps.map((s, i) => `<button class="st" data-go="${i}"><span class="n">${i + 1}</span><span class="tx">${esc(s.text)}</span>${s.timer ? `<span class="tmc">${HV_COOK_SVG.timer}${esc(hvCookTime(s.timer.minutes))}</span>` : ''}</button>`).join('')}</div>` : ''}
-${r.ingredients.length ? `<div class="tl ingr"><div class="it"><b>Ingredients <span>· ${r.ingredients.length}</span></b><p>${esc(r.ingredients.join(', '))}</p></div><button class="addl" data-a="rem" aria-disabled="${!tid || done}"${tid ? ` title="Adds them to ${esc(tname(tid))}"` : ' title="No to-do list in Home Assistant"'}>${HV_COOK_SVG.list}${done ? 'Added' : 'Add to Reminders'}</button></div>` : ''}</div></div>`; }
+${r.ingredients.length ? `<div class="tl ingr"><div class="ih"><b>Ingredients <span>· ${r.ingredients.length}</span></b><button class="addl" data-a="rem" aria-disabled="${!tid || done}"${tid ? ` title="Adds them to ${esc(tname(tid))}"` : ' title="No to-do list in Home Assistant"'}>${HV_COOK_SVG.list}${done ? 'Added' : 'Add to Reminders'}</button></div><ul class="ig">${r.ingredients.map(it => `<li>${esc(it)}</li>`).join('')}</ul></div>` : ''}</div></div>`; }
     else { const s = r.steps[st.step], n = r.steps.length;
       h = `<div class="sv"><div class="bar"><div class="th art" style="--art:${art(r, st.r)}"></div><b>${esc(r.name)}</b><div class="prog" aria-label="Step ${st.step + 1} of ${n}">${r.steps.map((_, i) => `<i class="${i < st.step ? 'd' : i === st.step ? 'c' : ''}"></i>`).join('')}</div><button class="cx" data-a="ov" aria-label="Close the steps">${HV_COOK_SVG.x}</button></div>
 <div class="lab">STEP ${st.step + 1} OF ${n}</div><div class="main"><div class="big">${hvCookMark(s.text)}</div>${s.items.length ? `<div class="ing">${s.items.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}</div>
