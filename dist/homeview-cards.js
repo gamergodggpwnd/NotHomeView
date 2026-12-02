@@ -9213,7 +9213,7 @@ function hvOpenCalApp(hub, app) {
   let closed = false;
   // 2.0: Calendar is a Home Screen sheet like the other apps (full screen with Full-height popups on, grab bar, swipe down to close);
   // a drag inside the Add / event / calendar-filter panels never closes the app
-  const calDay = hvMode(HV_THEMES.includes((hub._config || {}).theme) ? hub._config.theme : HV_THEME_DEFAULT, H()) === 'day';
+  const calDay = hvMode(HV_THEMES.includes((hub._config || {}).theme) ? hub._config.theme : HV_THEME_DEFAULT, hub._hass) === 'day';
   host.toggleAttribute('hv-day', calDay);
   const sheet = hub._openSheet({ label: 'Calendar', bg: calDay ? '#fff' : '#000', day: calDay, dayBg: '#fff', dragOk: path => !path.some(n => n === addEl || n === detEl || n === fpop),
     onClose: () => { closed = true; window.__hvCalOpen = false; removeEventListener('keydown', onKey); clearInterval(st.tick); },
@@ -9867,7 +9867,7 @@ class HVHubCard extends HTMLElement {
       if (day) bd.style.cssText += ';' + HV_DAY_VARS + ';--primary-text-color:#1c1c1e;--secondary-text-color:rgba(60,60,67,.72)'; // native cards styled with the --hv-* colours
       const els = cards.map(c0 => { const cfg2 = c0.type === 'custom:homeview-grid-card' ? Object.assign({}, c0, { swipe_back: false, edge_sidebar: false, block_pull_refresh: false }) : c0;
         let el; try { el = helpers.createCardElement(cfg2); } catch (e) { el = document.createElement('div'); el.textContent = String(e); }
-        el._hvFrame = frame; el.hass = this._hass; const w = document.createElement('div'); w.className = 'cw'; w.appendChild(el); bd.appendChild(w);
+        const w = document.createElement('div'); w.className = 'cw'; w.appendChild(el); bd.appendChild(w); el._hvFrame = frame; el.hass = this._hass; if (day) el.toggleAttribute('hv-day', true);
         w.addEventListener('card-visibility-changed', e => { w.style.display = e.detail && e.detail.value === false ? 'none' : ''; });
         return el; });
       return { set hass(h) { els.forEach(e => { e.hass = h; }); } }; } });
@@ -11235,11 +11235,21 @@ const HVG_WX = {
   lightning: '<path fill="currentColor" d="M7.5 11.4a3.6 3.6 0 0 1 .7-7.1 4.3 4.3 0 0 1 8.1 1.2 3.4 3.4 0 0 1-.3 6.7H8.1z"/><path fill="currentColor" d="M13.2 14.2l-3 4.4h2.2l-1 4 3.8-5.2h-2.1z"/>'
 };
 class HVGlassPage extends HTMLElement {
-  setConfig(c) { if (!c || typeof c !== 'object') throw new Error('Invalid configuration'); this._config = Object.assign({}, c); this._sig = null;
-    if (this.shadowRoot && this._built) { this._head(); this._render(); } }
-  set hass(h) { this._hass = h; if (hvLdBusy()) return; const id = this._ent && this._config ? this._ent('light') : '';
-    if (hvLdLocked(this, id)) { const st = this._st('light'); if (hvLdKeep(this, st, this._ld && this._ld.el)) { this._sig = null; this._render(); } return; }
-    this._render(); }
+  /* This card used to be the Home Screen swipe-right destination. That page is removed;
+     landing here returns to Home and opens the buttons + clock sheet so the user is never trapped. */
+  _leaveGlass() {
+    try {
+      const pr = (typeof hvSwipe !== 'undefined' && hvSwipe.pairs) ? hvSwipe.pairs() : [];
+      const here = (location.pathname || '').replace(/\/?$/, '');
+      const hit = pr.find(x => here === x.page || here.endsWith('/' + x.page.replace(/^\//,'')) || here.endsWith(x.page));
+      if (!hit) return;
+      if (this._leftGlass) return; this._leftGlass = true;
+      if (typeof hvNavigate === 'function') hvNavigate(hit.home);
+      setTimeout(() => { if (typeof hvOpenButtonsPage === 'function') hvOpenButtonsPage(); }, 80);
+    } catch (e) {}
+  }
+  setConfig(c) { this._leaveGlass(); if (!c || typeof c !== 'object') throw new Error('Invalid configuration'); this._config = Object.assign({}, c); this._sig = null; }
+  set hass(h) { this._hass = h; this._leaveGlass(); }
   get hass() { return this._hass; }
   getCardSize() { return 12; }
   getGridOptions() { return { columns: 'full', rows: 12 }; }
@@ -11247,8 +11257,7 @@ class HVGlassPage extends HTMLElement {
     const o = { thermostat_entity: f(/^climate\./), scene_entity: f(/^(scene|script)\./, /night|sleep|bed/i), lock_entity: f(/^lock\./, /front/i), light_entity: f(/^light\./, /entry|hall|porch/i) };
     for (const k of Object.keys(o)) if (!o[k]) delete o[k]; return o; }
   static getConfigElement() { const e = document.createElement('homeview-card-editor'); e.cardClass = this; return e; }
-  connectedCallback() { if (!this.shadowRoot) this.attachShadow({ mode: 'open' }); if (!this._built) this._build(); this._onCfg = () => { this._sig = null; this._head(); this._render(); };
-    addEventListener('hv-glass-cfg', this._onCfg); this._tick(); this._render(); }
+  connectedCallback() { if (!this.shadowRoot) this.attachShadow({ mode: 'open' }); this._built = true; this._leaveGlass(); }
   disconnectedCallback() { clearTimeout(this._ct); this._ct = 0; for (const k of Object.keys(this._t || {})) clearTimeout(this._t[k]); if (this._onCfg) removeEventListener('hv-glass-cfg', this._onCfg); }
   // --- config helpers
   _c(k) { if (this._pin && Object.prototype.hasOwnProperty.call(this._pin, k)) return this._pin[k];
@@ -11929,7 +11938,9 @@ const MH_V2_CSS = `
 /* Light daytime (mockup 08): white tiles, #3c3c43 text, purple active, glass only on badges + round buttons. Dark rules above stay as they are. */
 :host([hv-day]) .w.v2{background:transparent}
 :host([hv-day]) .v2st button,:host([hv-day]) .w.v2 .v2sc .sc,:host([hv-day]) .w.v2 .dv{box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 22px rgba(60,40,110,.08)}
+:host([hv-day]) .v2st button.on,:host([hv-day]) .v2st button.act{background:var(--abg);color:var(--afg)}
 :host([hv-day]) .v2st .on span.v,:host([hv-day]) .v2st button.act span.v,:host([hv-day]) .v2st button.on span.v{color:var(--afg);opacity:.8}
+:host([hv-day]) .w.v2 .v2sc .sc.on,:host([hv-day]) .w.v2 .v2sc .sc.act{background:var(--abg);color:var(--afg)}
 :host([hv-day]) .v2b button{background:rgba(255,255,255,.34);border:1px solid rgba(255,255,255,.75);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 4px 14px rgba(40,30,80,.12);-webkit-backdrop-filter:blur(3px) saturate(1.2);backdrop-filter:blur(3px) saturate(1.2)}
 @media (max-aspect-ratio: 4/5) {
   :host([hv-day]) .v2st{display:grid;grid-template-columns:1fr 1fr;gap:12px;overflow:visible;padding-bottom:0}
@@ -12082,10 +12093,10 @@ class HVMyHomeCard extends HTMLElement {
     let wd = ''; try { wd = d.toLocaleDateString(lang, { weekday: 'long' }); } catch (e) {} let tm = ''; try { tm = d.toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' }); } catch (e) {}
     const locks = items.filter(i => i.d === 'lock'), unl = locks.filter(i => i.s.state !== 'locked').length, gOpen = M.gar.filter(g => g.s.state !== 'closed').length, np = M.media[0];
     const area = id => { const e = (h.entities || {})[id], D = h.devices || {}, A = h.areas || {}, a = e && (e.area_id || (e.device_id && D[e.device_id] && D[e.device_id].area_id)); return (a && A[a] && A[a].name) || ''; };
-    const tile = (k, ic, ib, icc, name, v) => `<button type="button" data-st="${k}"><span class="ic" style="--ib:${ib};--ic:${icc}"><ha-icon icon="${ic}"></ha-icon></span><span class="tx"><b>${esc(name)}</b><span class="v">${esc(v)}</span></span></button>`;
+    const tile = (k, ic, ib, icc, name, v, on) => `<button type="button" data-st="${k}"${on ? ' class="on"' : ''}><span class="ic" style="--ib:${ib};--ic:${icc}"><ha-icon icon="${ic}"></ha-icon></span><span class="tx"><b>${esc(name)}</b><span class="v">${esc(v)}</span></span></button>`;
     const st = (c.show_pills === false ? '' : `<div class="v2st">${tmin != null ? tile('climate', 'mdi:thermometer', '#fff1e0', '#ff9500', 'Climate', tmin === tmax ? tmin + '°' : tmin + '–' + tmax + '°') : ''}
-${tile('light', 'mdi:lightbulb-outline', '#fff8d6', '#d9a400', 'Lights', M.lightsOn ? M.lightsOn + ' on' : 'All off')}${locks.length ? tile('lock', 'mdi:lock-outline', '#e5f6ea', '#34c759', 'Locks', unl ? unl + ' unlocked' : 'All locked') : ''}
-${M.gar.length ? tile('garage', 'mdi:garage-variant', '#e3efff', '#0a84ff', 'Garage', gOpen ? gOpen + ' open' : 'Closed') : ''}${tile('media', 'mdi:music', '#ffe5ea', '#ff2d55', 'Media', np ? (area(np.id) || np.name) + ' playing' : 'Nothing playing')}</div>`);
+${tile('light', 'mdi:lightbulb-outline', '#fff8d6', '#d9a400', 'Lights', M.lightsOn ? M.lightsOn + ' on' : 'All off', !!M.lightsOn)}${locks.length ? tile('lock', 'mdi:lock-outline', '#e5f6ea', '#34c759', 'Locks', unl ? unl + ' unlocked' : 'All locked', !!unl) : ''}
+${M.gar.length ? tile('garage', 'mdi:garage-variant', '#e3efff', '#0a84ff', 'Garage', gOpen ? gOpen + ' open' : 'Closed', !!gOpen) : ''}${tile('media', 'mdi:music', '#ffe5ea', '#ff2d55', 'Media', np ? (area(np.id) || np.name) + ' playing' : 'Nothing playing', !!np)}</div>`);
     const camS = M.secs.find(s => s.cams), scS = M.secs.find(s => s.scenes), cv = camS ? camS.cams.filter(shown) : [], sv = scS ? scS.scenes.filter(x => shown(x.entity)) : [];
     const last = sv.map(x => ({ x, t: Date.parse((S[x.entity] || {}).state) })).filter(o => isFinite(o.t) && Date.now() - o.t < 6 * 3600e3).sort((a, b) => b.t - a.t)[0];
     const cams = cv.length ? `<div class="v2cams"><h2>Cameras<ha-icon icon="mdi:chevron-right"></ha-icon></h2><div class="v2g">${cv.map(id => { const s = S[id], off = !s || MH_UNAV.includes(s.state);
@@ -12312,6 +12323,166 @@ const hvMhArr = { card: null, ctl: new Map(), timer: null, drag: null, rs: null,
 };
 /* Home Screen swipe page: pairs come from the dashboard config (any Home hub card with swipe_page), so it also works when the
    page was opened directly. Touch only (iPad / phones); the edge hint can be tapped with a mouse. */
+/* Buttons + clock page (Security style, mockup 11). Swipe-right from the Home Screen
+   opens this sheet instead of the old glass-button dashboard page. One page, Light/Dark
+   follows the dashboard theme. Button taps go through hass.callService. */
+const HV_BTNS_CSS = `
+.bp{position:absolute;inset:0;background:#ededf0;color:#3c3c43;font-family:${FONT};--tile:#fff;--ink:#3c3c43;--ink2:rgba(60,60,67,.62);--act-bg:#cdc6ef;--act-fg:#3f3399;--btn:#f0f0f4}
+.bp.dk{background:#000;--tile:#1c1c1e;--ink:#f5f5f7;--ink2:rgba(235,235,245,.62);--act-bg:#4a4290;--act-fg:#fff;--btn:#2c2c2e;color:#f5f5f7}
+.bg4{position:absolute;left:16px;right:16px;top:58px;bottom:56px;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);gap:14px}
+.bt{background:var(--tile);border-radius:26px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 20px rgba(30,30,60,.07);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:4px;padding:12px;min-width:0;min-height:0;overflow:hidden;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent;border:0;color:inherit;font:inherit}
+.bp.dk .bt{box-shadow:none}
+.bt ha-icon,.bt .g{width:54px;height:54px;margin-bottom:8px;--mdc-icon-size:54px;color:var(--ink)}
+.bt b{font-size:22px;line-height:26px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+.bt span.s{font-size:16px;line-height:20px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.bt.act{background:var(--act-bg);color:var(--act-fg)}.bt.act ha-icon,.bt.act .g{color:var(--act-fg)}.bt.act span.s{color:var(--act-fg);opacity:.8}
+.bt.big{border-radius:34.32px;grid-column:1/span 2;grid-row:1/span 2;align-items:stretch;justify-content:flex-start;text-align:left;padding:24px 28px;cursor:default}
+.th-top{display:flex;justify-content:space-between;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:16px;background:var(--act-bg);color:var(--act-fg);font-size:16px;font-weight:700}
+.pill ha-icon{--mdc-icon-size:16px;width:16px;height:16px;margin:0}
+.th-top .n{font-size:18px;color:var(--ink2)}
+.th-num{flex:1;display:flex;align-items:center;justify-content:center;font-size:min(210px,22vw);line-height:1;font-weight:200;letter-spacing:-.05em;color:var(--ink)}
+.th-num sup{font-size:.46em;font-weight:300;align-self:flex-start;margin-top:.18em;letter-spacing:0}
+.th-bot{display:flex;align-items:flex-end;justify-content:space-between}
+.th-bot b{font-size:28px;line-height:32px}.th-bot .s{font-size:19px;color:var(--ink2);display:block;margin-top:2px}
+.rb2{display:flex;gap:12px}
+.rb2 button{width:60px;height:60px;border-radius:14px;background:var(--btn);display:grid;place-items:center;color:var(--ink);border:0;cursor:pointer;padding:0}
+.rb2 button ha-icon{--mdc-icon-size:28px;width:28px;height:28px;margin:0}
+.clk-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:default}
+.clk{width:150px;height:150px;flex:none}
+.pgd{position:absolute;left:0;right:0;bottom:24px;display:flex;justify-content:center;gap:8px;pointer-events:none}
+.pgd i{width:8px;height:8px;border-radius:50%;background:rgba(60,60,67,.25)}.pgd i.on{width:20px;border-radius:4px;background:rgba(60,60,67,.6)}
+.bp.dk .pgd i{background:rgba(235,235,245,.25)}.bp.dk .pgd i.on{background:rgba(235,235,245,.7)}
+@media (max-aspect-ratio: 4/5){
+  .bg4{top:62px;bottom:62px;left:14px;right:14px;grid-template-columns:1fr 1fr;grid-template-rows:196px repeat(4,1fr);gap:12px}
+  .bt.big{grid-column:1/span 2;grid-row:1;flex-direction:row;padding:16px 20px;gap:10px;align-items:stretch}
+  .bt ha-icon,.bt .g{width:38px;height:38px;margin-bottom:4px;--mdc-icon-size:38px}
+  .bt b{font-size:19px;line-height:23px}.bt span.s{font-size:15px;line-height:19px}
+  .th-num{font-size:92px;justify-content:flex-start;flex:none}.th-num sup{font-size:48px;margin-top:14px}
+  .th-l{display:flex;flex-direction:column;flex:1;min-width:0}
+  .th-l .mid{flex:1;display:flex;align-items:center}
+  .th-r{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end}
+  .rb2{flex-direction:column;gap:8px}.rb2 button{width:48px;height:48px}.rb2 button ha-icon{--mdc-icon-size:24px}
+  .th-l .nm b{font-size:20px}
+  .clk{width:72px;height:72px}.bt{padding:8px}
+  .pgd{bottom:30px}
+  .pill{height:28px;font-size:14px;padding:0 11px}
+}`;
+function hvBtnsClockSvg(dark, now) {
+  const fg = dark ? '#f5f5f7' : '#3c3c43', face = dark ? '#2c2c2e' : '#fff', rim = dark ? '#48484a' : '#d1d1d6';
+  const d = now || new Date();
+  let t = '';
+  for (let i = 0; i < 60; i++) { const a = i * 6 * Math.PI / 180, l = i % 5 ? 3 : 7, r1 = 47, r2 = r1 - l;
+    t += `<line x1="${50 + r1 * Math.sin(a)}" y1="${50 - r1 * Math.cos(a)}" x2="${50 + r2 * Math.sin(a)}" y2="${50 - r2 * Math.cos(a)}" stroke="${i % 5 ? (dark ? '#8e8e93' : '#aeaeb2') : fg}" stroke-width="${i % 5 ? .5 : 1}"/>`; }
+  let n = '';
+  for (let h = 1; h <= 12; h++) { const a = h * 30 * Math.PI / 180;
+    n += `<text x="${50 + 36 * Math.sin(a)}" y="${50 - 36 * Math.cos(a) + 3.6}" text-anchor="middle" font-size="10" font-weight="600" fill="${fg}" font-family="${FONT}">${h}</text>`; }
+  const ha = (d.getHours() % 12 + d.getMinutes() / 60) * 30, ma = d.getMinutes() * 6, sa = d.getSeconds() * 6;
+  const hand = (a, l, w, c) => `<line x1="50" y1="50" x2="${50 + l * Math.sin(a * Math.PI / 180)}" y2="${50 - l * Math.cos(a * Math.PI / 180)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
+  return `<svg class="clk" viewBox="0 0 100 100"><circle cx="50" cy="50" r="49" fill="${face}" stroke="${rim}" stroke-width="1"/>${t}${n}${hand(ha, 22, 3.2, fg)}${hand(ma, 33, 2.2, fg)}${hand(sa, 38, .9, '#ff3b30')}<circle cx="50" cy="50" r="2.4" fill="#ff3b30"/></svg>`;
+}
+function hvBtnsPick(hass) {
+  const S = (hass && hass.states) || {}, ids = Object.keys(S);
+  const first = (pre, pred) => ids.find(k => k.startsWith(pre + '.') && (!pred || pred(S[k]))) || ids.find(k => k.startsWith(pre + '.')) || '';
+  const climates = ids.filter(k => k.startsWith('climate.'));
+  const lights = ids.filter(k => k.startsWith('light.'));
+  const pot = lights.find(k => /pot|ceiling|recessed/i.test((S[k].attributes || {}).friendly_name || k)) || lights[1] || '';
+  const mainL = lights.find(k => k !== pot) || lights[0] || '';
+  const cover = first('cover') || first('lock');
+  const scenes = ids.filter(k => k.startsWith('scene.') || k.startsWith('script.'));
+  const gm = scenes.find(k => /morning|wake|day/i.test(k + ((S[k].attributes || {}).friendly_name || ''))) || scenes[0] || '';
+  const gn = scenes.find(k => k !== gm && /night|sleep|bed/i.test(k + ((S[k].attributes || {}).friendly_name || ''))) || scenes[1] || '';
+  const media = first('media_player');
+  return { climate: climates[0] || '', light: mainL, pot, garage: cover, morning: gm, night: gn, media };
+}
+function hvOpenButtonsPage() {
+  if (window.__hvButtonsOpen && document.querySelector('homeview-sheet .bp, homeview-sheet')) {
+    const ex = document.querySelector('homeview-sheet');
+    if (ex && ex.shadowRoot && ex.shadowRoot.querySelector('.bp')) return;
+  }
+  const hassOf = () => HVT.hass || ([...HV_HUBS].find(h => h && h._hass) || {})._hass || null;
+  const themeOf = () => {
+    const hub = [...HV_HUBS].find(h => h && h._config);
+    const t = (hub && hub._config && HV_THEMES.includes(hub._config.theme)) ? hub._config.theme : (HVT.t || HV_THEME_DEFAULT);
+    return hvMode(t, hassOf());
+  };
+  const day = themeOf() === 'day', dark = !day;
+  let iv = null, closed = false, root = null;
+  const close = () => { if (sheet) sheet.close(); };
+  const sheet = hvSheet({
+    label: 'Controls', full: true, day, dayBg: '#ededf0', bg: '#000', swipeDown: true,
+    parent: document.body,
+    onClose: () => { closed = true; window.__hvButtonsOpen = false; clearInterval(iv); },
+    build: bd => {
+      window.__hvButtonsOpen = true;
+      const sty = document.createElement('style'); sty.textContent = HV_BTNS_CSS; bd.appendChild(sty);
+      root = document.createElement('div'); root.className = dark ? 'bp dk' : 'bp'; bd.appendChild(root);
+      const ico = n => `<ha-icon icon="mdi:${n}"></ha-icon>`;
+      const paint = () => {
+        if (!root || closed) return;
+        const h = hassOf(), S = (h && h.states) || {}, pick = hvBtnsPick(h), now = new Date();
+        const st = id => S[id], nm = (id, fb) => ((st(id) || {}).attributes || {}).friendly_name || fb;
+        const cl = st(pick.climate), tgt = cl && (cl.attributes.temperature != null) ? Math.round(Number(cl.attributes.temperature)) : 19;
+        const cur = cl && cl.attributes.current_temperature != null ? Number(cl.attributes.current_temperature) : tgt;
+        const heat = cl && (cl.attributes.hvac_action === 'heating' || cl.state === 'heat');
+        const area = (cl && (cl.attributes.area || cl.attributes.friendly_name)) || (cl ? nm(pick.climate, 'Thermostat') : 'Thermostat');
+        const phone = matchMedia('(max-aspect-ratio: 4/5)').matches;
+        const lOn = pick.light && st(pick.light) && st(pick.light).state === 'on';
+        const lBri = pick.light && st(pick.light) && st(pick.light).attributes.brightness != null ? Math.round(st(pick.light).attributes.brightness / 2.55) + '%' : (lOn ? 'On' : 'Off');
+        const pOn = pick.pot && st(pick.pot) && st(pick.pot).state === 'on';
+        const g = pick.garage && st(pick.garage), gClosed = !g || g.state === 'closed' || g.state === 'locked';
+        const m = pick.media && st(pick.media), mOn = m && !['off', 'idle', 'standby', 'unavailable'].includes(m.state);
+        const dateL = now.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+        const dateS = now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+        const therm = phone
+          ? `<div class="bt big" data-k="climate"><div class="th-l"><div class="th-top">${heat ? `<span class="pill">${ico('fire')}Heating</span>` : '<span></span>'}</div><div class="mid"><div class="th-num">${esc(String(tgt))}<sup>°</sup></div></div><div class="nm"><b>${esc(nm(pick.climate, 'Thermostat'))}</b><span class="s">${esc((cl && cl.attributes.current_temperature != null) ? ('Now ' + cur + '°') : '')}</span></div></div><div class="th-r"><span></span><div class="rb2"><button data-k="up" aria-label="Warmer">${ico('chevron-up')}</button><button data-k="down" aria-label="Cooler">${ico('chevron-down')}</button></div></div></div>`
+          : `<div class="bt big" data-k="climate"><div class="th-top">${heat ? `<span class="pill">${ico('fire')}Heating</span>` : '<span></span>'}<span class="n">${cl && cl.attributes.current_temperature != null ? 'Now ' + cur + '°' : ''}</span></div><div class="th-num">${esc(String(tgt))}<sup>°</sup></div><div class="th-bot"><div><b>${esc(nm(pick.climate, 'Thermostat'))}</b><span class="s">${esc(cl && cl.attributes.hvac_action ? String(cl.attributes.hvac_action).replace(/^./, c => c.toUpperCase()) : (cl ? cl.state : ''))}</span></div><div class="rb2"><button data-k="down" aria-label="Cooler">${ico('chevron-down')}</button><button data-k="up" aria-label="Warmer">${ico('chevron-up')}</button></div></div></div>`;
+        const clock = `<div class="bt clk-wrap">${hvBtnsClockSvg(dark, now)}<span class="s">${esc(phone ? dateS : dateL)}</span></div>`;
+        const tile = (k, icon, title, sub, on) => `<button class="bt${on ? ' act' : ''}" data-k="${k}">${ico(icon)}<b>${esc(title)}</b>${sub ? `<span class="s">${esc(sub)}</span>` : ''}</button>`;
+        root.innerHTML = `<div class="bg4">${therm}${clock}${tile('garage', 'garage', 'Garage', g ? (gClosed ? 'Closed' : 'Open') : '', false)}${tile('light', 'floor-lamp', nm(pick.light, 'Lights'), (pick.light && st(pick.light) && (st(pick.light).attributes.friendly_name ? '' : '')) || (lOn ? lBri : 'Off') ? ((st(pick.light)||{}).attributes.brightness != null && lOn ? lBri : (lOn ? 'On' : 'Off')) : (lOn ? 'On' : 'Off'), !!lOn)}${tile('pot', 'ceiling-light', nm(pick.pot, 'Pot Lights'), pOn ? 'On' : 'Off', !!pOn)}${tile('home', 'home', 'Home', '', false)}${tile('music', 'music', 'Music', mOn ? 'On' : 'Off', false)}${tile('morning', 'white-balance-sunny', nm(pick.morning, 'Good Morning'), '', false)}${tile('night', 'weather-night', nm(pick.night, 'Good Night'), '', false)}</div><div class="pgd"><i class="on"></i><i></i></div>`;
+      };
+      const call = (domain, service, data, target) => {
+        const h = hassOf(); if (!h || !h.callService) return;
+        const payload = Object.assign({}, data || {});
+        if (target && target.entity_id && payload.entity_id == null) payload.entity_id = target.entity_id;
+        try { h.callService(domain, service, payload, target || {}); } catch (e) {}
+      };
+      const toggle = (id, onDomain) => {
+        const h = hassOf(), s = h && h.states && h.states[id]; if (!s) return;
+        const d = id.split('.')[0], on = s.state === 'on' || s.state === 'open' || s.state === 'unlocked';
+        const svc = on ? (d === 'cover' ? 'close_cover' : d === 'lock' ? 'lock' : 'turn_off') : (d === 'cover' ? 'open_cover' : d === 'lock' ? 'unlock' : 'turn_on');
+        call(d, svc, {}, { entity_id: id });
+      };
+      root.addEventListener('click', e => {
+        const t = e.target.closest && e.target.closest('[data-k]'); if (!t) return;
+        const k = t.getAttribute('data-k'), h = hassOf(), pick = hvBtnsPick(h);
+        if (k === 'up' || k === 'down') {
+          e.stopPropagation();
+          const cl = h && h.states && h.states[pick.climate]; if (!cl) return;
+          const cur = Number(cl.attributes.temperature != null ? cl.attributes.temperature : cl.attributes.current_temperature) || 19;
+          call('climate', 'set_temperature', { temperature: cur + (k === 'up' ? 1 : -1) }, { entity_id: pick.climate });
+          return;
+        }
+        if (k === 'home') { close(); return; }
+        if (k === 'light') { toggle(pick.light); return; }
+        if (k === 'pot') { toggle(pick.pot); return; }
+        if (k === 'garage') { toggle(pick.garage); return; }
+        if (k === 'morning' && pick.morning) { call(pick.morning.split('.')[0], 'turn_on', {}, { entity_id: pick.morning }); return; }
+        if (k === 'night' && pick.night) { call(pick.night.split('.')[0], 'turn_on', {}, { entity_id: pick.night }); return; }
+        if (k === 'music') { if (pick.media) toggle(pick.media); return; }
+      });
+      paint(); iv = setInterval(paint, 1000);
+      let sw = null;
+      bd.addEventListener('touchstart', e => { if (e.touches.length !== 1) return; const t = e.touches[0]; sw = { x: t.clientX, y: t.clientY, t: Date.now() }; }, { passive: true });
+      bd.addEventListener('touchend', e => { if (!sw) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, ok = Math.abs(dx) > 70 && Math.abs(dy) < Math.abs(dx) * 0.6 && Date.now() - sw.t < 900; sw = null; if (ok && dx > 0) close(); }, { passive: true });
+      return {};
+    }
+  });
+  window.__hvButtonsSheet = sheet;
+  return sheet;
+}
+if (typeof window !== 'undefined') window.hvOpenButtonsPage = hvOpenButtonsPage;
+
 const hvSwipe = (() => {
   let cache = { cfg: null, pairs: [] }, st = null, hint = null;
   const norm = p => (p || '').replace(/[?#].*$/, '').replace(/\/$/, '');
@@ -12333,16 +12504,19 @@ const hvSwipe = (() => {
         setTimeout(() => { a.style.transition = ''; a.style.transform = ''; a.style.opacity = ''; paint(); }, 340); })); }, 160); };
   const scrollerBlocks = (e, toLeft) => { for (const n of e.composedPath ? e.composedPath() : []) { if (!(n instanceof Element)) continue; if (n.scrollWidth > n.clientWidth + 2) { const cs = getComputedStyle(n);
         if (/(auto|scroll)/.test(cs.overflowX)) { if (toLeft ? n.scrollLeft + n.clientWidth < n.scrollWidth - 2 : n.scrollLeft > 2) return true; } } } return false; };
-  const ts = e => { st = null; if (e.touches.length !== 1 || hvInUi(e) || busy()) return; const w = where(); if (!w) return; const t = e.touches[0];
+  const atHub = () => [...HV_HUBS].some(h => h && h.isConnected);
+  const pageBusy = () => busy() || !!document.querySelector('homeview-sheet') || window.__hvButtonsOpen;
+  const ts = e => { st = null; if (e.touches.length !== 1 || hvInUi(e) || pageBusy()) return; const w = where(); const home = (w && w.at === 'home') || (!w && atHub());
+    if (!home && !(w && w.at === 'page')) return; const t = e.touches[0];
     if (t.clientX <= 24) return; // HA sidebar edge swipe
-    st = { w, x: t.clientX, y: t.clientY, t: Date.now(), blockL: scrollerBlocks(e, true), blockR: scrollerBlocks(e, false) }; };
+    st = { w, home, x: t.clientX, y: t.clientY, t: Date.now(), blockL: scrollerBlocks(e, true), blockR: scrollerBlocks(e, false) }; };
   const te = e => { if (!st) return; const t = e.changedTouches[0], dx = t.clientX - st.x, dy = t.clientY - st.y, s = st; st = null;
     if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6 || Date.now() - s.t > 900) return;
-    if (s.w.at === 'home' && dx < 0 && !s.blockL) go(s.w.x.page, -1);
-    else if (s.w.at === 'page' && dx > 0 && !s.blockR) go(s.w.x.home, 1); };
+    if (s.home && dx < 0 && !s.blockL) { if (typeof hvOpenButtonsPage === 'function') hvOpenButtonsPage(); }
+    else if (s.w && s.w.at === 'page' && dx > 0 && !s.blockR) go(s.w.x.home, 1); };
   addEventListener('touchstart', ts, { capture: true, passive: true }); addEventListener('touchend', te, { capture: true, passive: true }); addEventListener('touchcancel', () => { st = null; }, true);
   // page dots (Home Screen) + edge hint (both pages)
-  const paint = () => { const w = where(), show = w && !busy();
+  const paint = () => { const w = where(), show = false; // glass swipe-page dots removed; buttons page draws its own
     if (!show) { if (hint) hint.style.display = 'none'; return; }
     if (!hint) { hint = document.createElement('div'); hint.id = 'hv-swipe-hint'; const s = hint.attachShadow({ mode: 'open' });
       s.innerHTML = `<style>:host{position:fixed;inset:auto;z-index:2;pointer-events:none}
@@ -12353,7 +12527,7 @@ const hvSwipe = (() => {
       document.body.appendChild(hint); }
     hint.style.display = w.at === 'home' && ![...HV_HUBS].some(h => h.isConnected && h.hasAttribute('g4')) ? '' : 'none'; }; // page dots on the Home Screen only (no edge handles; the 4 x 4 grid has its page pill at the top)
   addEventListener('location-changed', () => setTimeout(paint, 60)); addEventListener('popstate', () => setTimeout(paint, 60)); setInterval(paint, 1000);
-  return { pairs, go, paint };
+  return { pairs, go, paint, openButtons: hvOpenButtonsPage };
 })();
 /* ---------------- House card (1.31.0) ----------------
    A drawn house with corner labels (weather, garage, lights, climate, lock), for the Home Screen's picture tile. No pictures,
@@ -15702,7 +15876,7 @@ _snapGlass() {
 };
 try { hvSsSwitch._installDoc(); } catch (e) {}
 if (typeof window !== 'undefined') window.hvSsAPI = { ov: hvSsOv, faces: hvSsFaces, sw: hvSsSwitch, slots: hvSsSlotsFor, labels: HV_SS_LABEL };
-if (typeof window !== 'undefined' && window.__hvTestHooks) Object.assign(window.__hvTestHooks, { HVSsFace, CSS: HV_SS_FACE_CSS, swipeClose: hvSwipeClose, sheet: hvSheet, comp: hvSsComp, slotsFor: hvSsSlotsFor, faces: hvSsFaces, swipeThreshold: 0.22, pages: HV_SET_PAGES, acts: HV_SET_ACTS });
+if (typeof window !== 'undefined' && window.__hvTestHooks) Object.assign(window.__hvTestHooks, { HVSsFace, CSS: HV_SS_FACE_CSS, swipeClose: hvSwipeClose, openButtons: hvOpenButtonsPage, swipe: () => hvSwipe, sheet: hvSheet, comp: hvSsComp, slotsFor: hvSsSlotsFor, faces: hvSsFaces, swipeThreshold: 0.22, pages: HV_SET_PAGES, acts: HV_SET_ACTS });
 
 
 /* swipe_open_home on the screensaver: a lock-screen-style Home button (bottom left) and a left-to-right swipe each open the
