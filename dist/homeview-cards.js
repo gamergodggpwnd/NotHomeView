@@ -4276,6 +4276,7 @@ const HV_ECL_CSS = `:host{all:initial;--gtx:#fff;--gbg:rgba(28,30,42,.34);--gbi:
 .c{position:fixed;left:0;top:0;pointer-events:none;display:block}
 .b{position:absolute;top:0;width:var(--bs,40px);height:var(--bs,40px);display:flex;align-items:center;justify-content:center;pointer-events:auto;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-sizing:border-box;border:0;padding:0;background:none;color:inherit}
 .cv{position:absolute;inset:0;border-radius:var(--rr,22px);pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer;outline:0;background:rgba(255,255,255,.035)}
+.c.arr.hc .cv{touch-action:pan-y} /* swipe scrolls the Home Screen; a still hold lifts the tile */
 .c.arr .cv{cursor:grab;animation:jig .5s ease-in-out infinite alternate} @keyframes jig{from{transform:rotate(-.6deg)}to{transform:rotate(.6deg)}}
 .c.off .cv{animation:none;opacity:0} .c.off .b,.c.off .rz{visibility:hidden}
 .lay.hdrag .c.arr:not(.off){opacity:0;pointer-events:none;transition:opacity .12s} .lay.hdrag .c.arr:not(.off) *{pointer-events:none} .c.hc.app .cv{outline:0;background:none;animation:none} .c.hc.app .b.m{top:calc(var(--mt,0px) - 12px);right:calc(var(--mi,0px) - 12px)}
@@ -4769,10 +4770,16 @@ const hvHubArr = { hub: null, orig: null, ctl: new Map(), timer: null, drag: nul
   enter(h) { if (this.hub || !this.ok(h)) return; this.hub = h; this.orig = JSON.stringify(h._hvRaw || {}); this.dirty = false; this.pend = []; this.t0 = Date.now(); hvEcl.ensure(); h.toggleAttribute('hv-arr', true);
     this.conv = !Array.isArray((h._hvRaw || {}).home_layout); if (this.conv) { const raw = this.raw(); raw.home_layout = hvHomeOrder(h._config, hvSideN(h._config)); h._arrSet(hvProfFold(h._hvRaw || {}, raw)); }
     this.blank(h, true); if (navigator.vibrate) try { navigator.vibrate(15); } catch (x) {} this.timer = setInterval(() => this.tick(), 150);
-    this._k = () => this.tick(); addEventListener('scroll', this._k, { capture: true, passive: true }); addEventListener('resize', this._k); this.tick(); try { if (h._layout) h._layout(); } catch (e) {} },
+    this._k = () => this.tick(); addEventListener('scroll', this._k, { capture: true, passive: true }); addEventListener('resize', this._k);
+    this._wh = ev => { if (this.drag || this.rs) return; const sc = this.scroller(); if (!sc) return; const max = sc.scrollHeight - sc.clientHeight; if (max <= 0) return;
+      const next = Math.max(0, Math.min(max, sc.scrollTop + ev.deltaY)); if (next === sc.scrollTop) return; sc.scrollTop = next; if (ev.cancelable) ev.preventDefault(); };
+    if (hvEcl.lay) hvEcl.lay.addEventListener('wheel', this._wh, { passive: false });
+    this.tick(); try { if (h._layout) h._layout(); } catch (e) {} },
   // save = false only when the Home Screen went away and saving failed: back to how it was
   exit(save) { const h = this.hub; if (!h) return Promise.resolve(true); hvEcl.closeMenu(); this.endDrag(); this.endResize();
-    const fin = () => { clearInterval(this.timer); this.timer = null; removeEventListener('scroll', this._k, true); removeEventListener('resize', this._k); for (const c of this.ctl.values()) c.remove(); this.ctl.clear(); this.bar(false);
+    const fin = () => { clearInterval(this.timer); this.timer = null; removeEventListener('scroll', this._k, true); removeEventListener('resize', this._k);
+      if (this._wh && hvEcl.lay) hvEcl.lay.removeEventListener('wheel', this._wh); this._wh = null;
+      for (const c of this.ctl.values()) c.remove(); this.ctl.clear(); this.bar(false);
       this.blank(h, false); h.toggleAttribute('hv-arr', false); this.hub = null; this.dirty = false; this.conv = false; this.pend = []; hvEcl.kick(); try { if (h._layout) h._layout(); } catch (e) {} };
     if (!this.dirty || !save) { if (this.dirty || this.conv) h._arrSet(JSON.parse(this.orig)); fin(); return Promise.resolve(true); }
     if (this.busy) return Promise.resolve(false); this.busy = true; const raw = this.raw(), now = (Array.isArray(raw.apps) && raw.apps.length ? raw.apps : HUB_APPS).map(hvHubAppKey);
@@ -4956,16 +4963,17 @@ const hvHubArr = { hub: null, orig: null, ctl: new Map(), timer: null, drag: nul
       if (!app) { const z = c.querySelector('.rz'), ab = hvEcl.sr && hvEcl.sr.querySelector('.abar'), br = ab && ab.getBoundingClientRect(); // keep the corner handle clear of the bar (phones)
         const lift = br && br.width && br.top < r.bottom && br.bottom > r.bottom - bs && br.left < r.right && br.right > r.right - bs ? Math.round(r.bottom - br.top + 6) : 0; if (z) z.style.bottom = lift + 'px'; } }
     for (const [el, c] of [...this.ctl]) if (!live.has(c)) { c.remove(); this.ctl.delete(el); } },
-  // ---- drag: tap = menu; press and move, or hold, = lift it; the others make room while it moves (the page doesn't scroll); drop = it stays there
-  press(it, e) { if ((e.button != null && e.button > 0) || this.drag || this.rs) return; e.preventDefault(); e.stopPropagation(); hvEcl.closeMenu();
+  // ---- drag: tap = menu; a still hold lifts the tile; moving first = a normal scroll of the tile area (only a started drag blocks scrolling)
+  scroller() { const h = this.hub, w = h && h._w; if (!w) return null;
+    const nodes = [w.querySelector('.g4scroll'), w.querySelector('.apps.hg'), w];
+    for (const n of nodes) { if (n && n.scrollHeight > n.clientHeight + 2 && /(auto|scroll)/.test(getComputedStyle(n).overflowY)) return n; } return null; },
+  press(it, e) { if ((e.button != null && e.button > 0) || this.drag || this.rs) return; if (e.pointerType === 'mouse') e.preventDefault(); e.stopPropagation(); hvEcl.closeMenu();
     const cv = e.currentTarget, g = it.g, p = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, mode: '' };
-    try { cv.setPointerCapture(p.id); } catch (x) {}
-    const off = () => { clearTimeout(p.t); this.down = false; cv.removeEventListener('pointermove', mv); cv.removeEventListener('pointerup', up); cv.removeEventListener('pointercancel', up); };
-    this.down = true; const go = () => { if (p.mode) return; p.mode = 'drag'; off(); const x = this.find(g); if (x) this.startDrag(x, cv, p); };
-    const mv = ev => { if (ev.pointerId !== p.id) return; if (ev.cancelable) ev.preventDefault(); p.x = ev.clientX; p.y = ev.clientY; if (Math.hypot(p.x - p.x0, p.y - p.y0) > 8) go(); };
-    const up = ev => { if (ev.pointerId !== p.id) return; off(); try { cv.releasePointerCapture(p.id); } catch (x) {}
-      if (!p.mode && ev.type === 'pointerup') { const x = this.find(g), c = this.ctl.get(g); if (x && c) this.menu(x, c.querySelector('.m')); } };
-    cv.addEventListener('pointermove', mv); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); p.t = setTimeout(go, 260); },
+    const off = () => { clearTimeout(p.t); cv.removeEventListener('pointermove', mv); cv.removeEventListener('pointerup', up); cv.removeEventListener('pointercancel', up); };
+    const mv = ev => { if (ev.pointerId !== p.id) return; p.x = ev.clientX; p.y = ev.clientY; if (!p.mode && Math.hypot(p.x - p.x0, p.y - p.y0) > 10) { p.mode = 'scroll'; off(); } };
+    const up = ev => { if (ev.pointerId !== p.id) return; off(); if (!p.mode && ev.type === 'pointerup') { const x = this.find(g), c = this.ctl.get(g); if (x && c) this.menu(x, c.querySelector('.m')); } };
+    cv.addEventListener('pointermove', mv); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    p.t = setTimeout(() => { if (p.mode) return; p.mode = 'drag'; off(); const x = this.find(g); if (x) this.startDrag(x, cv, p); }, typeof HV_MH_HOLD === 'number' ? HV_MH_HOLD : 420); },
   order(ap) { return [...ap.children].map(n => n._hvTok).filter(Boolean); },
   snap(ap) { return new Map([...ap.children].filter(n => !n.classList.contains('lift')).map(n => [n, n.getBoundingClientRect()])); },
   // FLIP: from where each one was drawn to its new place (centres, so a lifted item also lands smoothly)
@@ -4976,24 +4984,28 @@ const hvHubArr = { hub: null, orig: null, ctl: new Map(), timer: null, drag: nul
   startDrag(it, cv, p) { const ap = this.grid(), g = it.g; if (!ap || g.parentNode !== ap) return; const ar = ap.getBoundingClientRect(), r = g.getBoundingClientRect();
     const ph = document.createElement('div'); ph.className = 'hgp' + (it.kind === 'app' ? ' hga' : ''); ph.style.gridColumn = g.style.gridColumn; ph.style.gridRow = g.style.gridRow;
     const M = this.hub._hgM || { C: r.width, R: r.height, gx: 0, gy: 0, N: 8 }, cw = g._hvCells || [1, 1], ow = cw[0] * M.C + (cw[0] - 1) * M.gx, cl = r.left + r.width / 2 - ow / 2;
-    const d = this.drag = { it, g, ph, ap, tok: it.tok, o0: this.order(ap), k0: [...ap.children].filter(n => n !== g && n._hvTok), id: p.id, x0: p.x0, y0: p.y0, x: p.x, y: p.y, sy0: scrollY, cv, ox: p.x0 - cl, oy: p.y0 - r.top, best: -1, at: 0 };
+    const sc = this.scroller(), d = this.drag = { it, g, ph, ap, tok: it.tok, o0: this.order(ap), k0: [...ap.children].filter(n => n !== g && n._hvTok), id: p.id, x0: p.x0, y0: p.y0, x: p.x, y: p.y, sy0: scrollY, sc, st0: sc ? sc.scrollTop : 0, cv, ox: p.x0 - cl, oy: p.y0 - r.top, best: -1, at: 0 };
     ap.insertBefore(ph, g); g.classList.add('lift'); Object.assign(g.style, { left: (r.left - ar.left) + 'px', top: (r.top - ar.top) + 'px', width: r.width + 'px', height: r.height + 'px', margin: '0' });
     d.mv = ev => { if (ev.pointerId !== d.id) return; if (ev.cancelable) ev.preventDefault(); d.x = ev.clientX; d.y = ev.clientY; this.moveDrag(); };
     d.up = ev => { if (ev.pointerId !== d.id) return; this.endDrag(); };
-    try { cv.setPointerCapture(p.id); } catch (x) {} cv.addEventListener('pointermove', d.mv); cv.addEventListener('pointerup', d.up); cv.addEventListener('pointercancel', d.up);
+    this.down = true; try { cv.setPointerCapture(p.id); } catch (x) {} cv.addEventListener('pointermove', d.mv); cv.addEventListener('pointerup', d.up); cv.addEventListener('pointercancel', d.up);
     d.app = it.kind === 'app'; if (d.app) d.base = this.base(d); // an app: the cards stay where they are (see appTick)
     if (!d.app && this.hub._hgM) { const M = this.hub._hgM, toks = d.o0, sizes = toks.map(tok => { const n = tok === d.tok ? g : d.k0.find(x => x._hvTok === tok); return (n && n._hvCells) || [1, 1]; });
       const src = hvPlacesOk(this.hub._config && this.hub._config.home_places, toks, sizes, M.N) ? this.hub._config.home_places : null, pack = src ? null : hvGridPack(sizes, M.N);
       d.p0 = {}; toks.forEach((tok, i) => { d.p0[tok] = (src ? src[tok] : pack[i]).slice(); }); d.placed = Object.fromEntries(Object.entries(d.p0).map(([k, v]) => [k, v.slice()])); d.pin = (d.p0[d.tok] || [0, 0]).slice(); }
     d.iv = setInterval(() => this.dragTick(), 40); if (navigator.vibrate) try { navigator.vibrate(12); } catch (x) {} if (hvEcl.lay) hvEcl.lay.classList.add('hdrag'); this.moveDrag(); this.tick(); },
-  moveDrag() { const d = this.drag; if (!d) return; d.g.style.transform = `translate(${d.x - d.x0}px,${d.y - d.y0 + (scrollY - d.sy0)}px) scale(1.06)`; },
+  moveDrag() { const d = this.drag; if (!d) return; const nest = d.sc && d.sc !== d.ap && d.sc.contains(d.g), dy = nest ? (d.sc.scrollTop - d.st0) : (scrollY - d.sy0);
+    d.g.style.transform = `translate(${d.x - d.x0}px,${d.y - d.y0 + dy}px) scale(1.06)`; },
   // where the hole goes: the slot (DOM position) whose packing puts the dragged item nearest the cell under the finger. Uses the grid model
   // (cells, spans, row dense packing), not the items' on-screen boxes, so items still sliding (FLIP) are never targets and nothing overlaps.
   slots() { const d = this.drag, M = this.hub._hgM, kids = d.k0.filter(n => n.parentNode === d.ap), me = d.g._hvCells || [1, 1], out = []; // the others in their order when the drag started (they never reorder among themselves)
     for (let k = 0; k <= kids.length; k++) { const bl = kids.map(n => n._hvCells || [1, 1]); bl.splice(k, 0, me); out.push(hvGridPack(bl, M.N)[k]); }
     return { kids, out }; },
   dragTick() { const d = this.drag; if (!d) return; const ap = d.ap, vh = innerHeight, ez = 56, M = this.hub._hgM; if (!M) return;
-    if (d.y < ez && scrollY > 0) { scrollBy(0, -14); this.moveDrag(); } else if (d.y > vh - ez && scrollY + vh < document.documentElement.scrollHeight) { scrollBy(0, 14); this.moveDrag(); } // near the edges: the page follows
+    const sc = d.sc, vr = sc ? sc.getBoundingClientRect() : { top: 0, bottom: vh }, top = Math.max(0, vr.top), bot = Math.min(vh, vr.bottom);
+    let v = 0; if (d.y < top + ez) v = -14; else if (d.y > bot - ez) v = 14;
+    if (v) { if (sc) { const max = sc.scrollHeight - sc.clientHeight; if ((v < 0 && sc.scrollTop > 0) || (v > 0 && sc.scrollTop < max)) { sc.scrollTop += v; this.moveDrag(); } }
+      else if ((v < 0 && scrollY > 0) || (v > 0 && scrollY + vh < document.documentElement.scrollHeight)) { scrollBy(0, v); this.moveDrag(); } }
     const ar = ap.getBoundingClientRect(), me = d.g._hvCells || [1, 1], pw = M.C + M.gx, phh = M.R + M.gy;
     const cx = Math.max(0, Math.min(M.N - Math.min(me[0], M.N), (d.x - d.ox - ar.left) / pw)), cy = Math.max(0, (d.y - d.oy - ar.top) / phh); // the cell the item's top-left is over
     if (d.app) return this.appTick(d, cx, cy, Math.floor((d.x - ar.left) / pw), Math.floor((d.y - ar.top) / phh));
@@ -5036,7 +5048,7 @@ const hvHubArr = { hub: null, orig: null, ctl: new Map(), timer: null, drag: nul
     L.sort((x, y) => x[1][1] - y[1][1] || x[1][0] - y[1][0]); // reading order of where each one starts: a dense grid draws that order exactly there (the empty cells stay the same)
     const m = this.snap(ap); let ref = null; for (let i = L.length - 1; i >= 0; i--) { const n = L[i][0]; if (n.nextSibling !== ref || n.parentNode !== ap) ap.insertBefore(n, ref); ref = n; } B.j = best;
     this.flip(m); if (navigator.vibrate) try { navigator.vibrate(6); } catch (x) {} this.tick(); },
-  endDrag() { const d = this.drag; if (!d) return; this.drag = null; clearInterval(d.iv); try { d.cv.releasePointerCapture(d.id); } catch (x) {}
+  endDrag() { const d = this.drag; if (!d) return; this.drag = null; this.down = false; clearInterval(d.iv); try { d.cv.releasePointerCapture(d.id); } catch (x) {}
     d.cv.removeEventListener('pointermove', d.mv); d.cv.removeEventListener('pointerup', d.up); d.cv.removeEventListener('pointercancel', d.up);
     if (hvEcl.lay) hvEcl.lay.classList.remove('hdrag'); const g = d.g, r0 = g.getBoundingClientRect(); g.classList.remove('lift'); for (const k of ['left', 'top', 'width', 'height', 'margin', 'transform']) g.style[k] = '';
     if (d.ph.parentNode) { if (!d.app && d.placed && d.placed[d.tok]) hvGridPlace(g, d.placed[d.tok], g._hvCells || [1, 1]); d.ph.replaceWith(g); } this.flip(new Map([[g, r0]]));
@@ -5984,7 +5996,8 @@ const HV_G4_CSS = `
 :host([g4]) .top{position:relative;justify-content:flex-end;min-height:var(--av,58px)}
 :host([g4]) .top .gr{display:none}
 :host([g4]) .apps.hg{position:absolute;left:var(--g4gl);top:var(--g4gt);width:max-content;margin:0;grid-auto-flow:row}
-:host([g4][g4sc]:not([hv-arr])) .apps.hg{max-height:var(--g4G);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;padding:0 12px 12px;margin:0 -12px}
+:host([g4][g4sc]) .apps.hg{max-height:var(--g4G);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;padding:0 12px 12px;margin:0 -12px;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+:host([g4][g4sc][hv-arr]) .apps.hg{padding-bottom:calc(12px + 80px + env(safe-area-inset-bottom,0px))}
 :host([g4][g4sc]) .apps.hg::-webkit-scrollbar{display:none}
 :host([g4]) .apps.hg > .app{width:var(--gc);justify-self:stretch;align-self:stretch;justify-content:flex-start;padding-top:calc(8px * var(--g4s,1));box-sizing:border-box}
 :host([g4]) .apps.hg > .app .lb{max-width:var(--gc);font-size:var(--lfs);margin-top:0}
@@ -6016,7 +6029,8 @@ const HV_G4_CSS = `
 .g4l.snap,.g4n.snap{transition:left .22s cubic-bezier(.2,.8,.2,1),top .22s cubic-bezier(.2,.8,.2,1)}
 /* Portrait fill: header scrolls with the cards; the scrollport reaches the bottom safe area; the grid uses even 16 px side padding. Landscape is unchanged. */
 :host([g4][g4p]) .top{z-index:4}
-:host([g4][g4p]) .g4scroll{position:absolute;left:0;right:0;top:var(--g4st,0px);bottom:var(--g4sbb,0px);padding:0 var(--g4pad,16px) var(--g4sb,24px);box-sizing:border-box;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;z-index:1}
+:host([g4][g4p]) .g4scroll{position:absolute;left:0;right:0;top:var(--g4st,0px);bottom:var(--g4sbb,0px);padding:0 var(--g4pad,16px) var(--g4sb,24px);box-sizing:border-box;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;z-index:1;touch-action:pan-y}
+:host([g4][g4p][hv-arr]) .g4scroll{padding-bottom:calc(var(--g4sb,24px) + 80px + env(safe-area-inset-bottom,0px))}
 :host([g4][g4p]) .g4scroll::-webkit-scrollbar{display:none}
 :host([g4][g4p]) .g4l{position:relative;left:auto;top:auto;right:auto;bottom:auto;width:auto;max-width:100%;margin:0 0 16px;z-index:1}
 :host([g4][g4p]) .apps.hg{position:relative;left:auto;top:auto;width:100%;max-width:100%;margin:0;box-sizing:border-box}
