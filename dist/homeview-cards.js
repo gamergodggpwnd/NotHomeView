@@ -8371,7 +8371,7 @@ const HV_SET_PAGES = [
     sec: [{ f: ['person', 'fallback_person', 'name', 'ring_color'] }, { h: 'Times of day', f: ['morning_start', 'afternoon_start', 'evening_start', 'night_start'] },
       { h: 'Greetings', f: ['greeting_morning', 'greeting_afternoon', 'greeting_evening', 'greeting_night'] }] },
   { id: 'general', t: 'General', i: 'mdi:cog', c: '#8e8e93', g: 1, d: 'The look of the device pages, popups on this dashboard, and the way into edit mode.',
-    sec: [{ f: ['@about', '@update'] }, { f: ['@apprlink'] }, { h: 'Popups', f: ['full_height_popups', 'popup_edit'] }, { f: ['@edit'] }, { f: ['@setup'] }] },
+    sec: [{ f: ['@about', '@update'] }, { f: ['@apprlink'] }, { h: 'Popups', f: ['full_height_popups', 'popup_edit'], foot: 'Every popup reaches the top of the screen; swipe down to close. The edit pencil (admins only) opens the editor of the card the popup belongs to.' }, { f: ['@edit'] }, { f: ['@setup'] }] },
   { id: 'appearance', t: 'Appearance', i: 'mdi:white-balance-sunny', c: '#3f3399', g: 1, d: 'Light, Dark or Automatic for the Home Screen, its apps and the device pages; the tiles, the accent and the text.',
     sec: [{ bare: true, f: ['@appearance'] }] },
   { id: 'photos', t: 'Photos & Background', i: 'mdi:image-multiple', c: '#32ade6', g: 1, d: 'The pictures on the Home Screen, the blurred background behind it and the Photos tile.',
@@ -8455,6 +8455,7 @@ const HV_SET_CSS = `
 .intro{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:22px 20px 20px;border-radius:12px;background:var(--card);margin:0 0 24px}
 .intro .sq{width:64px;height:64px;border-radius:15px}.intro .sq ha-icon{--mdc-icon-size:40px}.intro b{font-size:22px;font-weight:700}.intro p{margin:0;font-size:15px;color:var(--fg2);line-height:1.35;max-width:520px}
 .gh{margin:0 16px 7px;font-size:13px;text-transform:uppercase;letter-spacing:.02em;color:var(--fg2)}
+.gf{font-size:13px;color:var(--fg2);margin:8px 16px 22px;line-height:1.35}
 .r{display:grid;grid-template-columns:minmax(min(45%,240px),1fr) minmax(0,auto);align-items:center;column-gap:14px;row-gap:3px;min-height:46px;padding:9px 16px;position:relative;box-sizing:border-box}
 .r > .l{font-size:17px;line-height:1.28;min-width:0}.r > small{grid-column:1 / -1}
 .r + .r::before{content:'';position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--sep)}
@@ -8770,7 +8771,7 @@ function hvOpenSettings(hub, app, from, goTo) {
     }).catch(() => { st.intsReady = true; st.intsP = false; st.ints = st.ints || []; if (root && root.isConnected && st.page === 'apps') paintPane(); }); };
   const secsHtml = p => { const d = data(), F = fields(), dis = ro(); let h = '', any = false;
     for (const sc of p.sec) { const ks = sc.f.map(fname); if (!ks.length) continue; any = true;
-      h += (sc.h ? `<div class="gh">${esc(sc.h)}</div>` : '') + `<div class="grp${sc.lvl ? ' lvg' : ''}${sc.bare ? ' bare' : ''}">${ks.map(k => rowHtml(k, F[k], d, dis)).join('')}</div>`; }
+      h += (sc.h ? `<div class="gh">${esc(sc.h)}</div>` : '') + `<div class="grp${sc.lvl ? ' lvg' : ''}${sc.bare ? ' bare' : ''}">${ks.map(k => rowHtml(k, F[k], d, dis)).join('')}</div>` + (sc.foot ? `<div class="gf">${esc(sc.foot)}</div>` : ''); }
     return h || `<div class="grp"><div class="empty">No settings for this app.</div></div>`; };
   const appNhvHtml = key => { const a = hvNhvApps().find(x => x.key === key); if (!a) { st.sub = null; return appsHtml(); }
     const ic = a.icon && String(a.icon).startsWith('hv:') ? 'mdi:apps' : (a.icon || 'mdi:apps');
@@ -8813,7 +8814,7 @@ function hvOpenSettings(hub, app, from, goTo) {
     if (all) h += `<div class="intro"><span class="sq" style="--c:${p.c}"><ha-icon icon="${p.i}"></ha-icon></span><b>${esc(p.t)}</b><p>${esc(p.d)}</p></div>`;
     let any = false;
     for (const sc of p.sec) { const ks = sc.f.map(fname).filter(k => all || hit(k, q)); if (!ks.length) continue; any = true;
-      h += (sc.h ? `<div class="gh">${esc(sc.h)}</div>` : '') + `<div class="grp${sc.lvl ? ' lvg' : ''}${sc.bare ? ' bare' : ''}">${ks.map(k => rowHtml(k, F[k], d, dis)).join('')}</div>`; }
+      h += (sc.h ? `<div class="gh">${esc(sc.h)}</div>` : '') + `<div class="grp${sc.lvl ? ' lvg' : ''}${sc.bare ? ' bare' : ''}">${ks.map(k => rowHtml(k, F[k], d, dis)).join('')}</div>` + (sc.foot ? `<div class="gf">${esc(sc.foot)}</div>` : ''); }
     if (!any) h += `<div class="grp"><div class="empty">No results for “${esc(st.q.trim())}” on this page.</div></div>`;
     return h; };
   const formsMount = () => { if (!pane) return; const els = [...pane.querySelectorAll('[data-form]')]; if (!els.length) return;
@@ -9202,7 +9203,10 @@ function hvOpenCalApp(hub, app) {
 :host([hv-day]) .hint{color:rgba(60,60,67,.35)}
 :host([hv-day]) .mhead{color:rgba(60,60,67,.45)}
 :host([hv-day]) .wk{border-top-color:rgba(60,60,67,.12)}
-:host([hv-day]) .sun,:host([hv-day]) .pg .d0,:host([hv-day]) .wk > :first-child{background:rgba(242,242,247,.7)}
+:host([hv-day]) .sun,:host([hv-day]) .pg .d0,:host([hv-day]) .wk > :first-child{background:#f4f4f7}
+:host([hv-day]) .nums .num:nth-child(1),:host([hv-day]) .nums .num:nth-child(7),:host([hv-day]) .timed .cell:nth-child(1),:host([hv-day]) .timed .cell:nth-child(7),:host([hv-day]) .bars > :nth-child(7n+1),:host([hv-day]) .bars > :nth-child(7n){background:#f4f4f7}
+:host([hv-day]) .pill{height:20px;border-radius:10px;padding:0 7px;gap:5px;box-sizing:border-box;background:color-mix(in srgb,var(--ec,#af52de) 28%,#fff);color:color-mix(in srgb,var(--ec,#af52de) 75%,#1a1a1a);font-weight:500}
+:host([hv-day]) .pill i{width:8px;height:8px;background:currentColor;opacity:.75}
 </style>`;
   host.shadowRoot.innerHTML = css + `<div class="win" aria-label="Calendar">
 <div class="tb"><div class="left"><button class="ib" type="button" data-act="cal" aria-label="Calendar"><ha-icon icon="mdi:calendar-month"></ha-icon></button><button class="ib" type="button" data-act="list" aria-label="List"><ha-icon icon="mdi:format-list-bulleted"></ha-icon></button><button class="ib" type="button" data-act="add" aria-label="Add event"><ha-icon icon="mdi:plus"></ha-icon></button></div>
@@ -9252,7 +9256,7 @@ function hvOpenCalApp(hub, app) {
       const barHtml = bars.filter(it => it.lane < showL).map(it => { const c = colorOf(it.e._cal); return `<button type="button" class="bar" data-ev="${idxOf(it.e)}" style="grid-column:${it.c0 + 1} / ${it.c1 + 2};grid-row:${it.lane + 1};background:${c};color:${hvCalFg(c)}">${esc(it.e.summary || '(No title)')}</button>`; }).join('');
       const nums = days.map(d => { const out = d.getMonth() !== base.getMonth(), tod = dayKey(d) === today; return `<div class="num${out ? ' out' : ''}${tod ? ' tod' : ''}"><button type="button" data-day="${hvCalYmd(d)}">${d.getDate()}</button></div>`; }).join('');
       const timed = days.map(d => { const list = ev.filter(e => !e._all && overlaps(e, d)); const vis = list.slice(0, 3), rest = list.length - vis.length;
-        return `<div class="cell">${vis.map(e => { const when = hvCalFmtTime(hub._hass, e._s, e._s.getMinutes() !== 0); return `<button type="button" class="pill" data-ev="${idxOf(e)}"><i style="background:${colorOf(e._cal)}"></i><span>${esc((e.summary || '(No title)') + '  ' + when)}</span></button>`; }).join('')}${rest > 0 ? `<button type="button" class="more" data-day="${hvCalYmd(d)}">+${rest} more</button>` : ''}</div>`; }).join('');
+        return `<div class="cell">${vis.map(e => { const when = hvCalFmtTime(hub._hass, e._s, e._s.getMinutes() !== 0); return `<button type="button" class="pill" data-ev="${idxOf(e)}" style="--ec:${colorOf(e._cal)}"><i style="background:${colorOf(e._cal)}"></i><span>${esc((e.summary || '(No title)') + '  ' + when)}</span></button>`; }).join('')}${rest > 0 ? `<button type="button" class="more" data-day="${hvCalYmd(d)}">+${rest} more</button>` : ''}</div>`; }).join('');
       const extra = laneEnd.length > showL ? `<button type="button" class="more" data-day="${hvCalYmd(days[0])}" style="grid-column:1 / -1">+${laneEnd.length - showL} more</button>` : '';
       return `<div class="wk"><div class="nums">${nums}</div>${barHtml || extra ? `<div class="bars" style="grid-template-rows:repeat(${Math.max(showL, 1)},16px)">${barHtml}${extra}</div>` : ''}<div class="timed">${timed}</div></div>`; }).join('');
     return `<div class="mhead">${head}</div><div class="mweeks">${rows}</div><div class="hint">${esc(hintFor())}</div>`; }
@@ -10812,8 +10816,8 @@ Object.assign(LABELS, { photo_source_mode: 'Photo source', photo_album_url: 'Alb
   wallpaper: 'Wallpaper when there are no photos (any CSS background, e.g. a colour or gradient)', photo_source: 'Media folder (empty = the Wallpanel screensaver\'s, e.g. media-source://media_source/local/)', photo_interval: 'Next photo every', photo_order: 'Order', blur: 'Background blur (px)', dim: 'Edge darkening for text readability (0-0.9)', photo_backdrop: 'Show the current photo, blurred, behind the page', bg_freeze: 'Freeze the blurred background while the Home Screen is showing', bg_blur_level: 'Background blur',
   photo_tap: 'Tapping Photos', photo_label: 'Photos label', photo_viewer_nav: 'Viewer: Previous / Next buttons', photo_viewer_swipe: 'Viewer: swipe left / right to change picture', photo_viewer_add: 'Viewer: View Gallery button', photo_gallery_upload: 'Gallery: let people upload new pictures', photo_viewer_pause: 'Pause the screensaver while the viewer is open', show_calendar: 'Show the calendar', calendar_show_weather: 'Forecast per day', calendar_entities: 'Calendars (empty = all)', calendar_layout: 'Calendar layout',
   home_style: 'Home Screen layout', calendar_size: 'Calendar size', calendar_columns: 'Days side by side', calendar_rows: 'Rows of days (phones always stack)', calendar_days: 'Days to load', calendar_title: 'Calendar title', calendar_min_height: 'Calendar min height', max_icon: 'Largest app icon', photo_max_aspect: 'Photos widget: widest aspect (w/h)', photo_size: 'Photos tile size', side_sizes: 'Extra tiles\' sizes, in order: S = square, W = wide (e.g. S, S)', side_portrait: 'Tiles that don\'t fit beside the apps', row_units: 'Landscape: units beside the apps (icons shrink to fit)',
-  full_height_popups: 'Full-height popups: every popup on this dashboard reaches the top of the screen; swipe down to close',
-  popup_edit: 'Edit pencil next to ✕ in popups (admins only): opens the editor of the card the popup belongs to',
+  full_height_popups: 'Full-height popups',
+  popup_edit: 'Edit pencil in popups',
   assistant_enabled: 'Assistant on this Home Screen', assistant_button: 'Mic button beside the avatar', assistant_pipeline: 'Assist pipeline', assistant_theme: 'Assistant look',
   assistant_auto_listen: 'Start listening when it opens', assistant_speak: 'Speak the replies', timer_sound: 'Timer alert sound',
   assistant_orb: 'Mic opens a floating orb (tap it for the chat)', assistant_face: 'Compact popup', assistant_continue: 'Keep listening until dismissed', assistant_dismiss_phrases: 'Phrases that end the conversation', assistant_silence_timeout: 'Close after silence', assistant_end_of_speech_pause: 'Pause before sending', assistant_history_retention: 'Chat history', assistant_quiet_volume_entity: 'Volume sensor of the device (optional)', assistant_quiet_volume_below: 'Quiet when the volume is under',
@@ -12014,7 +12018,14 @@ class HVMyHomeCard extends HTMLElement {
     const temps = all.filter(i => i.d === 'climate' && i.s.attributes.current_temperature != null).map(i => Number(i.s.attributes.current_temperature));
     const lightsOn = Object.keys(S).filter(id => id.startsWith('light.') && S[id].state === 'on' && !Array.isArray(S[id].attributes.entity_id) && ok(id) && areaOf(id) && !hidA.has(areaOf(id))).length
       || all.filter(i => i.d === 'light' && i.s.state === 'on').length;
-    const gar = all.filter(i => i.d === 'cover' && (['garage', 'gate'].includes(i.s.attributes.device_class) || /garage/i.test(i.name)));
+    const isGar = (id, s, name) => s && s.attributes && (['garage', 'gate'].includes(s.attributes.device_class) || /garage/i.test(name || '') || /garage/i.test(id || ''));
+    const gar = all.filter(i => i.d === 'cover' && isGar(i.id, i.s, i.name));
+    const seenG = new Set(gar.map(i => i.id));
+    for (const id of Object.keys(S)) {
+      if (!id.startsWith('cover.') || seenG.has(id)) continue;
+      const s = S[id], name = ((s.attributes || {}).friendly_name) || id;
+      if (isGar(id, s, name)) { gar.push({ id, d: 'cover', s, name }); seenG.add(id); }
+    }
     const media = all.filter(i => i.d === 'media_player' && i.s.state === 'playing');
     const issues = all.filter(i => MH_UNAV.includes(i.s.state));
     return { secs, temps, lightsOn, gar, media, issues, hidE, U }; }
@@ -12094,9 +12105,9 @@ class HVMyHomeCard extends HTMLElement {
     const locks = items.filter(i => i.d === 'lock'), unl = locks.filter(i => i.s.state !== 'locked').length, gOpen = M.gar.filter(g => g.s.state !== 'closed').length, np = M.media[0];
     const area = id => { const e = (h.entities || {})[id], D = h.devices || {}, A = h.areas || {}, a = e && (e.area_id || (e.device_id && D[e.device_id] && D[e.device_id].area_id)); return (a && A[a] && A[a].name) || ''; };
     const tile = (k, ic, ib, icc, name, v, on) => `<button type="button" data-st="${k}"${on ? ' class="on"' : ''}><span class="ic" style="--ib:${ib};--ic:${icc}"><ha-icon icon="${ic}"></ha-icon></span><span class="tx"><b>${esc(name)}</b><span class="v">${esc(v)}</span></span></button>`;
-    const st = (c.show_pills === false ? '' : `<div class="v2st">${tmin != null ? tile('climate', 'mdi:thermometer', '#fff1e0', '#ff9500', 'Climate', tmin === tmax ? tmin + '°' : tmin + '–' + tmax + '°') : ''}
-${tile('light', 'mdi:lightbulb-outline', '#fff8d6', '#d9a400', 'Lights', M.lightsOn ? M.lightsOn + ' on' : 'All off', !!M.lightsOn)}${locks.length ? tile('lock', 'mdi:lock-outline', '#e5f6ea', '#34c759', 'Locks', unl ? unl + ' unlocked' : 'All locked', !!unl) : ''}
-${M.gar.length ? tile('garage', 'mdi:garage-variant', '#e3efff', '#0a84ff', 'Garage', gOpen ? gOpen + ' open' : 'Closed', !!gOpen) : ''}${tile('media', 'mdi:music', '#ffe5ea', '#ff2d55', 'Media', np ? (area(np.id) || np.name) + ' playing' : 'Nothing playing', !!np)}</div>`);
+    const st = (c.show_pills === false ? '' : `<div class="v2st">${tmin != null ? tile('climate', hvMdiLine('mdi:thermometer'), '#fff1e0', '#ff9500', 'Climate', tmin === tmax ? tmin + '°' : tmin + '–' + tmax + '°') : ''}
+${tile('light', hvMdiLine('mdi:lightbulb-outline'), '#fff8d6', '#d9a400', 'Lights', M.lightsOn ? M.lightsOn + ' on' : 'All off', !!M.lightsOn)}${locks.length ? tile('lock', hvMdiLine('mdi:lock-outline'), '#e5f6ea', '#34c759', 'Locks', unl ? unl + ' unlocked' : 'All locked', !!unl) : ''}
+${M.gar.length ? tile('garage', hvMdiLine('mdi:garage-variant'), '#e3efff', '#0a84ff', 'Garage', gOpen ? gOpen + ' open' : 'Closed', !!gOpen) : ''}${tile('media', hvMdiLine('mdi:music'), '#ffe5ea', '#ff2d55', 'Media', np ? (area(np.id) || np.name) + ' playing' : 'Nothing playing', !!np)}</div>`);
     const camS = M.secs.find(s => s.cams), scS = M.secs.find(s => s.scenes), cv = camS ? camS.cams.filter(shown) : [], sv = scS ? scS.scenes.filter(x => shown(x.entity)) : [];
     const last = sv.map(x => ({ x, t: Date.parse((S[x.entity] || {}).state) })).filter(o => isFinite(o.t) && Date.now() - o.t < 6 * 3600e3).sort((a, b) => b.t - a.t)[0];
     const cams = cv.length ? `<div class="v2cams"><h2>Cameras<ha-icon icon="mdi:chevron-right"></ha-icon></h2><div class="v2g">${cv.map(id => { const s = S[id], off = !s || MH_UNAV.includes(s.state);
@@ -12323,6 +12334,22 @@ const hvMhArr = { card: null, ctl: new Map(), timer: null, drag: null, rs: null,
 };
 /* Home Screen swipe page: pairs come from the dashboard config (any Home hub card with swipe_page), so it also works when the
    page was opened directly. Touch only (iPad / phones); the edge hint can be tapped with a mouse. */
+
+/* Prefer MDI outline (line) icons when the set has one, so My Home / buttons match Bill's line style. */
+function hvMdiLine(icon) {
+  const raw = String(icon || '').replace(/^mdi:/, '');
+  if (!raw) return 'mdi:circle-outline';
+  if (/-outline$/.test(raw) || raw.indexOf('outline') >= 0) return 'mdi:' + raw;
+  const map = {
+    'floor-lamp': 'floor-lamp-outline', 'ceiling-light': 'ceiling-light-outline',
+    home: 'home-outline', music: 'music-note-outline', 'music-note': 'music-note-outline',
+    lightbulb: 'lightbulb-outline', 'lightbulb-on': 'lightbulb-on-outline',
+    lock: 'lock-outline', 'lock-open': 'lock-open-outline', cog: 'cog-outline',
+    sofa: 'sofa-outline', 'movie-open': 'movie-open-outline', movie: 'movie-open-outline'
+  };
+  if (map[raw]) return 'mdi:' + map[raw];
+  return 'mdi:' + raw; // fire, garage, thermometer, weather-sunny/night have no -outline in MDI
+}
 /* Buttons + clock page (Security style, mockup 11). Swipe-right from the Home Screen
    opens this sheet instead of the old glass-button dashboard page. One page, Light/Dark
    follows the dashboard theme. Button taps go through hass.callService. */
@@ -12388,7 +12415,7 @@ function hvBtnsPick(hass) {
   const lights = ids.filter(k => k.startsWith('light.'));
   const pot = lights.find(k => /pot|ceiling|recessed/i.test((S[k].attributes || {}).friendly_name || k)) || lights[1] || '';
   const mainL = lights.find(k => k !== pot) || lights[0] || '';
-  const cover = first('cover') || first('lock');
+  const cover = first('cover', s => ['garage','gate'].includes((s.attributes||{}).device_class) || /garage/i.test(((s.attributes||{}).friendly_name||'') + (s.entity_id||''))) || first('cover') || first('lock');
   const scenes = ids.filter(k => k.startsWith('scene.') || k.startsWith('script.'));
   const gm = scenes.find(k => /morning|wake|day/i.test(k + ((S[k].attributes || {}).friendly_name || ''))) || scenes[0] || '';
   const gn = scenes.find(k => k !== gm && /night|sleep|bed/i.test(k + ((S[k].attributes || {}).friendly_name || ''))) || scenes[1] || '';
@@ -12417,7 +12444,7 @@ function hvOpenButtonsPage() {
       window.__hvButtonsOpen = true;
       const sty = document.createElement('style'); sty.textContent = HV_BTNS_CSS; bd.appendChild(sty);
       root = document.createElement('div'); root.className = dark ? 'bp dk' : 'bp'; bd.appendChild(root);
-      const ico = n => `<ha-icon icon="mdi:${n}"></ha-icon>`;
+      const ico = n => `<ha-icon icon="${hvMdiLine('mdi:'+n)}"></ha-icon>`;
       const paint = () => {
         if (!root || closed) return;
         const h = hassOf(), S = (h && h.states) || {}, pick = hvBtnsPick(h), now = new Date();
