@@ -1522,8 +1522,13 @@ input[type=range]::-moz-range-thumb{width:1px;height:100%;border:0;background:tr
  :host(:not([fs])) .ctl{justify-content:flex-start;min-width:0} :host(:not([fs])) .ctl .tr{gap:clamp(2px,2.5cqw,16px)}
  :host(:not([fs])) .art{max-width:42cqw;max-height:100%}
 }
+ha-card.rx .ctl .tr{display:none !important} /* AirPlay Receiver source: the transport row is hidden (volume, speaker picker and the extra buttons stay) */
 `;
 const NP_FEAT = { PAUSE: 1, VOLUME_SET: 4, VOLUME_MUTE: 8, PREV: 16, NEXT: 32, PLAY: 16384 };
+// Music Assistant's AirPlay Receiver (an iPhone / Mac streaming to a speaker through MA): the phone is the source, so MA can't send play, pause, next,
+// previous or seek back to it (HA answers "The command to the player failed"). True when the player's source says "AirPlay Receiver" or its content id is
+// MA's receiver stream (…:8097/source/…). The Now Playing card and the Home Screen status pill hide those controls then; volume and speakers stay.
+const hvAirplayRx = s => { const a = (s && s.attributes) || {}; return /airplay\s*receiver/i.test(String(a.source || '')) || /:8097\/source\//.test(String(a.media_content_id || '')); };
 const npTime = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
 /* ---- Now Playing, layout: studio (V2; the full-screen Music app): the album art big on the left over itself blurred and saturated with a soft
    dark gradient, "NOW PLAYING · ROOM", title, artist — album, progress, transport with a big round glass pause, an inline volume slider and the
@@ -1696,6 +1701,7 @@ class HVNowPlayingCard extends HTMLElement {
   _moreInfo() { const p = this._player(); if (!p) return; fire(this, 'hass-more-info', { entityId: p.entity_id }); }
   _act(a, el) {
     const p = this._player();
+    if (hvAirplayRx(p) && (a === 'play' || a === 'prev' || a === 'next')) return; // AirPlay Receiver source: no remote control (see hvAirplayRx)
     switch (a) {
       case 'play': this._call('media_play_pause'); break;
       case 'prev': this._call('media_previous_track'); break;
@@ -1759,6 +1765,7 @@ class HVNowPlayingCard extends HTMLElement {
     this._$('.ar').textContent = !p ? (ids[0] || '') : appOnly ? (a.friendly_name || p.entity_id) : notPlaying && !a.media_title ? (a.friendly_name || p.entity_id) : (a.media_artist || a.media_album_name || [a.app_name, a.source].find(x => x && x !== a.media_title) || a.friendly_name || '');
     this._setArt(active ? this._artUrl(a) : '');
     const f = Number(a.supported_features) || 0, has = b => !f || (f & b);
+    this._card.classList.toggle('rx', hvAirplayRx(p));
     const pb = this._$('[data-a="play"]'); pb.querySelector('ha-icon').icon = p && p.state === 'playing' && (a.media_title || appOnly) ? (has(NP_FEAT.PAUSE) ? 'mdi:pause' : 'mdi:stop') : 'mdi:play';
     pb.toggleAttribute('disabled', !p || p.state === 'unavailable');
     this._$('[data-a="prev"]').toggleAttribute('disabled', !p || !active || !has(NP_FEAT.PREV));
@@ -10126,7 +10133,7 @@ class HVHubCard extends HTMLElement {
     const id = st.id, a = st.st.attributes, pic = a.entity_picture ? (this._hass.hassUrl ? this._hass.hassUrl(a.entity_picture) : a.entity_picture) : '';
     n.dataset.k = 'music'; n.dataset.e = id; n.setAttribute('aria-label', `Now playing: ${a.media_title}`);
     set(n, `<span class="art"${pic ? ` style="background-image:url('${esc(pic)}')"` : ''}></span><span class="tx"><b>${esc(a.media_title)}</b><small>${esc(a.media_artist || a.friendly_name || '')}</small></span>`
-      + `<button data-a="pp" aria-label="${st.st.state === 'playing' ? 'Pause' : 'Play'}">${st.st.state === 'playing' ? HV_G4_SVG.pause : HV_G4_SVG.play}</button><button data-a="next" aria-label="Next track">${HV_G4_SVG.next}</button>`);
+      + (hvAirplayRx(st.st) ? '' : `<button data-a="pp" aria-label="${st.st.state === 'playing' ? 'Pause' : 'Play'}">${st.st.state === 'playing' ? HV_G4_SVG.pause : HV_G4_SVG.play}</button><button data-a="next" aria-label="Next track">${HV_G4_SVG.next}</button>`));
   }
   // Place the clock and the pill on their corners. Same corner: clock above the pill, with a 16 px gap.
   _g4Place() {

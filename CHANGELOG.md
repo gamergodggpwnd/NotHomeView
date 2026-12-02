@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### New features
+* **No dead controls for AirPlay Receiver sources.** When the player's `source` contains "AirPlay Receiver" (Music Assistant playing what an iPhone or Mac streams to a speaker) or its content id is MA's `…:8097/source/…` stream, the Now Playing card (popup, Music app, both layouts) hides previous / play-pause / next and the Home Screen status pill drops its play and next buttons, because the phone is the source and HA answers "The command to the player failed". Volume, the speaker picker and the track info stay.
 * **Home Screen Calendar app** (`kind: calendar`): a red date icon (`hv:calendar`, weekday + today’s number) opens an iPad-style calendar popup (Day, Week, Month, Year, swipe between them, search, list). Events come from the Home Screen’s calendars (or the app’s `calendar_entities`). Day and Week blocks show a location in the description, and keep the event’s own description. Add event writes through `calendar/event/create` (title, start/end, all-day, location, notes, URL in the notes, repeat as `rrule`) onto the calendar chosen in the form. The list is the app’s calendars (or the Home Screen card’s). `calendar_entity` is the one selected first when that calendar can add events; calendars whose `supported_features` omit create (holidays and other read-only sources) are shown disabled. The Calendar tile is unchanged. In the visual editor: Apps → What it does → Calendar popup.
 
 ## 1.6.0 – 2026-11-05 (tag `v1.6`)
