@@ -6028,12 +6028,12 @@ const HV_G4_CSS = `
 .g4d{font-size:calc(24px * var(--g4s,1));font-weight:600;margin-top:calc(10px * var(--g4s,1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .g4w{display:flex;align-items:center;gap:6px;font-size:calc(18px * var(--g4s,1));color:rgba(255,255,255,.72);margin-top:calc(8px * var(--g4s,1))}.g4w ha-icon{--mdc-icon-size:calc(17px * var(--g4s,1));display:flex}.g4w:empty{display:none}
 :host([g4p]) .g4t{margin-top:calc(22px * var(--g4s,1))}
-.g4n{all:unset;box-sizing:border-box;position:absolute;left:var(--g4lx);top:calc(var(--g4gt) + var(--g4G) - 83px);width:358px;height:83px;border-radius:26px;display:block;overflow:hidden;cursor:pointer;color:#f5f5f7;z-index:3;touch-action:pan-y;-webkit-user-select:none;user-select:none;
+.g4n{all:unset;box-sizing:border-box;position:absolute;left:var(--g4lx);top:calc(var(--g4gt) + var(--g4G) - 83px);width:var(--g4bw,358px);height:83px;border-radius:26px;display:block;overflow:hidden;cursor:pointer;color:#f5f5f7;z-index:3;touch-action:pan-y;-webkit-user-select:none;user-select:none;
  --g4bg:#1c1c1e;--g4i2:#b8b8b8;--g4ac:#d9d3ff;
  background:linear-gradient(135deg,rgba(255,255,255,.16),rgba(255,255,255,.07));box-shadow:inset 0 0 0 1px rgba(255,255,255,.3),0 10px 30px rgba(0,0,0,.18);-webkit-backdrop-filter:blur(3px) saturate(1.25);backdrop-filter:blur(3px) saturate(1.25)}
 .g4n[hidden]{display:none}
 .g4trk{display:flex;width:max-content;height:83px;will-change:transform}
-.g4s{flex:none;width:358px;height:83px;box-sizing:border-box;display:flex;align-items:center;gap:16px;padding:0 16px 0 13px;position:relative}
+.g4s{flex:none;width:var(--g4bw,358px);height:83px;box-sizing:border-box;display:flex;align-items:center;gap:16px;padding:0 16px 0 13px;position:relative}
 .g4s .ga{position:relative;width:57px;height:57px;flex:none}
 .g4s .gart{display:block;width:100%;height:100%;border-radius:14px;overflow:hidden;background:radial-gradient(circle at 30% 30%,#ffe3a3,#ff8a65 45%,#8e5bd8 100%) center/cover no-repeat}
 .g4s .gart.ck{display:grid;place-items:center;background:rgba(255,149,0,.18);color:#ff9500}.g4s .gart.ev{background:rgba(10,132,255,.16);color:#0a84ff}.g4s .gart.ck svg{width:30px;height:30px}
@@ -6052,7 +6052,7 @@ const HV_G4_CSS = `
 .g4s .tring .rg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
 .g4s .tring .c{position:absolute;inset:0;display:grid;place-items:center;color:var(--g4ac)}.g4s .tring .c svg{width:46%;height:46%}
 .g4n.ph{opacity:.55;outline:1px dashed currentColor;outline-offset:-1px}
-.g4pd{position:absolute;left:var(--g4lx);width:358px;height:8px;display:flex;justify-content:center;align-items:center;gap:6px;z-index:3;pointer-events:none}.g4pd[hidden]{display:none}
+.g4pd{position:absolute;left:var(--g4lx);width:var(--g4bw,358px);height:8px;display:flex;justify-content:center;align-items:center;gap:6px;z-index:3;pointer-events:none}.g4pd[hidden]{display:none}
 .g4pd i{display:block;width:6px;height:6px;border-radius:3px;background:rgba(235,235,245,.3);transition:width .2s}.g4pd i.on{width:16px;background:#f5f5f7}.g4pd i.mid{width:10px;background:#f5f5f7;opacity:.7}
 .g4pp{position:absolute;left:50%;top:calc(24px * var(--g4s,1));transform:translateX(-50%);display:flex;gap:6px;align-items:center;padding:7px 10px;border-radius:12px;background:rgba(255,255,255,.14);z-index:2}.g4pp[hidden]{display:none}
 .g4pp button{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:24px;height:24px;margin:0;cursor:pointer;background:transparent;position:relative}
@@ -10496,7 +10496,7 @@ class HVHubCard extends HTMLElement {
     n.addEventListener('pointerdown', e => { d = null; const car = n._car; if (!car || car.keys.length < 2 || car.anim || this._edit || arr() || (e.button != null && e.button > 0) || e.isPrimary === false) return; d = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false, t: Date.now(), dx: 0, dir: 0 }; car.d = d; });
     n.addEventListener('pointermove', e => { const car = n._car; if (!d || !car || e.pointerId !== d.id) return; const dx = e.clientX - d.x, dy = e.clientY - d.y;
       if (!d.on) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { d = car.d = null; return; } if (Math.abs(dx) < 6) return; d.on = true; d.dir = dx < 0 ? 1 : -1; try { n.setPointerCapture(e.pointerId); } catch (x) {} this._g4Prep(n, d.dir); }
-      d.dx = dx; const c = d.dir > 0 ? Math.max(-358, Math.min(0, dx)) : -358 + Math.max(0, Math.min(358, dx)); n.firstElementChild.style.transform = `translateX(${c}px)`; });
+      d.dx = dx; const bw = this._g4BarW || 358; const c = d.dir > 0 ? Math.max(-bw, Math.min(0, dx)) : -bw + Math.max(0, Math.min(bw, dx)); n.firstElementChild.style.transform = `translateX(${c}px)`; });
     const end = e => { const car = n._car; if (!d || !car || (e && e.pointerId !== d.id)) return; const s = d; d = car.d = null; if (!s.on) return; try { n.releasePointerCapture(s.id); } catch (x) {}
       const mv = s.dir > 0 ? -s.dx : s.dx, v = mv / Math.max(1, Date.now() - s.t); n._swiped = Date.now(); this._g4Fin(n, mv > 70 || (v > 0.4 && mv > 30)); };
     n.addEventListener('pointerup', end); n.addEventListener('pointercancel', end); }
@@ -10512,9 +10512,9 @@ class HVHubCard extends HTMLElement {
     [...dt.children].forEach((x, j) => { x.classList.toggle('on', !mid && j === car.i); x.classList.toggle('mid', !!mid && (j === car.i || j === car.to)); }); }
   _g4Mount(n, i) { const car = n._car, trk = n.firstElementChild, el = car.pool.get(car.keys[i]); if (!el) return; car.i = i; car.key = car.keys[i]; car.to = null; trk.style.transition = 'none'; trk.style.transform = ''; trk.replaceChildren(el); this._g4Dots(false); }
   _g4Prep(n, dir) { const car = n._car, trk = n.firstElementChild, N = car.keys.length, to = (car.i + dir + N) % N, cur = car.pool.get(car.keys[car.i]), nx = car.pool.get(car.keys[to]); if (!cur || !nx) return;
-    car.to = to; car.dir = dir; trk.style.transition = 'none'; if (dir > 0) { trk.replaceChildren(cur, nx); trk.style.transform = 'translateX(0px)'; } else { trk.replaceChildren(nx, cur); trk.style.transform = 'translateX(-358px)'; } this._g4Dots(true); }
+    car.to = to; car.dir = dir; const bw = this._g4BarW || 358; trk.style.transition = 'none'; if (dir > 0) { trk.replaceChildren(cur, nx); trk.style.transform = 'translateX(0px)'; } else { trk.replaceChildren(nx, cur); trk.style.transform = `translateX(${-bw}px)`; } this._g4Dots(true); }
   _g4Fin(n, commit) { const car = n._car, trk = n.firstElementChild, dir = car.dir || 1; car.anim = true; void trk.offsetWidth;
-    trk.style.transition = 'transform .28s cubic-bezier(.2,.8,.2,1)'; trk.style.transform = `translateX(${commit ? (dir > 0 ? -358 : 0) : (dir > 0 ? 0 : -358)}px)`;
+    const bw = this._g4BarW || 358; trk.style.transition = 'transform .28s cubic-bezier(.2,.8,.2,1)'; trk.style.transform = `translateX(${commit ? (dir > 0 ? -bw : 0) : (dir > 0 ? 0 : -bw)}px)`;
     clearTimeout(car.tm); car.tm = setTimeout(() => { car.anim = false; const j = commit && car.to != null ? car.to : car.i; this._g4Mount(n, Math.min(j, car.keys.length - 1)); this._g4Bar(); }, 300); }
   _g4Go(n, dir) { const car = n._car; if (!car || car.keys.length < 2 || car.anim) return; this._g4Prep(n, dir); this._g4Fin(n, true); }
   _g4Fill(el, a) { const h = this._hass, S = (h && h.states) || {}, url = u => u ? (h && h.hassUrl ? h.hassUrl(u) : u) : '';
@@ -10553,10 +10553,12 @@ class HVHubCard extends HTMLElement {
   _g4Place() {
     const w = this._w, g = this._g4G, c = this._config; if (!w || !g || this._g4Dragging) return;
     const l = w.querySelector('.g4l'), n = w.querySelector('.g4n'), dt = w.querySelector('.g4pd'); if (!l) return;
-    // Activity Bar: 358 x 83 (radius 26). iPad landscape left 48 / top 677; iPhone left 28 / top 728 (spec; greeting/clock text may still start at 16).
+    // Activity Bar: 358 x 83 (radius 26). iPad landscape left 48 / top 677.
+    // Phone (any mobile width): bottom, horizontally centred, equal side margins (min 16). Shrink to fit if narrower than 358 + 2*16.
     // iPad portrait: right edge follows the app grid / calendar; on 820x1180 that is left 446, top 232.5, dots under the bar.
     const W = g.W || w.clientWidth, H = g.H || w.clientHeight, wr = Math.round(Math.min(g.lw, Math.max(200, 380 * g.s))), BW = 358, BH = 83;
-    const tab = !!(g.port && W >= 700), vis = !!(n && !n.hidden), dots = !!(dt && !dt.hidden && vis);
+    const tab = !!(g.port && W >= 700), phone = !tab && W < 1000, vis = !!(n && !n.hidden), dots = !!(dt && !dt.hidden && vis);
+    const barW = phone ? Math.min(BW, Math.max(120, W - 32)) : BW; w.style.setProperty('--g4bw', barW + 'px'); this._g4BarW = barW;
     const cc = hvG4CornerRead(this, 'clock_corner', 'tl'), pc = tab ? 'tr' : hvG4CornerRead(this, 'pill_corner', 'bl');
     l.dataset.corner = cc; if (n) n.dataset.corner = pc;
     const ch = Math.max(l.offsetHeight || 0, Math.round(220 * g.s)), gap = Math.round(16 * g.s), blk = BH + (dots ? 16 : 0), bm = g.port && W < 700 ? 33 : 60;
@@ -10592,11 +10594,11 @@ class HVHubCard extends HTMLElement {
           const y = (W === 820 && H === 1180) ? (232.5 - sr.top + sc.scrollTop) : (t.getBoundingClientRect().top - sr.top + sc.scrollTop + t.getBoundingClientRect().height / 2 - BH / 2);
           putN(x, y);
         } }
-      else putN(W < 700 ? 28 : pLeft, pTop);
+      else putN((W - barW) / 2, pTop);
       this._g4FlowPort(cTop, ch, (!tab && vis) ? pTop : null, blk, H, cc, pc);
       return;
     }
-    put(l, cLeft, cTop); putN(pLeft, pTop);
+    put(l, cLeft, cTop); putN(phone ? (W - barW) / 2 : pLeft, pTop);
   }
   // Portrait only: inset the scrollport below the top chrome (and a top-corner pill) and above the bottom safe area. The header lives in that scroller, so it is not sticky. If the packed rows would leave a dead band on the first screen, grow the row height so the last row reaches the safe area; a taller grid keeps square cells and scrolls.
   _g4FlowPort(cTop, ch, pTop, ph, H, cc, pc) {
