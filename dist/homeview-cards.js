@@ -6011,7 +6011,10 @@ const HV_G4_CSS = `
 .g4n .ico{width:calc(28px * var(--g4s,1));height:calc(28px * var(--g4s,1));flex:none;display:flex}.g4n .ico svg{width:100%;height:100%}
 .g4n.ph{opacity:.55;border-style:dashed}
 .g4pp{position:absolute;left:50%;top:calc(24px * var(--g4s,1));transform:translateX(-50%);display:flex;gap:6px;align-items:center;padding:7px 10px;border-radius:12px;background:rgba(255,255,255,.14);z-index:2}.g4pp[hidden]{display:none}
-.g4pp button{all:unset;display:block;width:7px;height:7px;border-radius:4px;background:rgba(255,255,255,.4);cursor:pointer;transition:width .2s,background .2s}.g4pp button.on{width:20px;background:#fff}
+.g4pp button{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:24px;height:24px;margin:0;cursor:pointer;background:transparent;position:relative}
+.g4pp button::after{content:'';width:7px;height:7px;border-radius:4px;background:rgba(255,255,255,.4);transition:width .2s,background .2s;pointer-events:none;flex:none}
+.g4pp button.on{width:28px}
+.g4pp button.on::after{width:20px;background:#fff}
 :host([hv-arr]) .g4pp{visibility:hidden}
 :host([hv-arr]) .g4l,:host([hv-arr]) .g4n{pointer-events:auto;cursor:grab;outline:2px solid transparent}
 :host([hv-arr]) .g4l.dragging,:host([hv-arr]) .g4n.dragging{cursor:grabbing;transition:none !important;z-index:24;opacity:.94}
@@ -6050,7 +6053,7 @@ const HV_AP_CSS = `
 :host([ap=day]) .gr,:host([ap=day]) .lb,:host([ap=day]) .tile > .lb,:host([ap=day]) .g4l{color:#3c3c43;text-shadow:none}:host([ap=day]) .g1{color:rgba(60,60,67,.85)}:host([ap=day]) .g2{color:#3c3c43}:host([ap=day]) .g4w{color:rgba(60,60,67,.6)}
 :host([ap=day]) .amic{background:#fff;color:#3c3c43;border:0;box-shadow:0 4px 14px rgba(30,30,60,.08);-webkit-backdrop-filter:none;backdrop-filter:none}
 :host([ap=day]) .g4n{background:var(--ap-tile,#fff);color:#3c3c43;border:0;box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(30,30,60,.08);-webkit-backdrop-filter:none;backdrop-filter:none}:host([ap=day]) .g4n button:active{background:rgba(60,60,67,.08)}
-:host([ap=day]) .g4pp{background:rgba(60,60,67,.08)}:host([ap=day]) .g4pp button{background:rgba(60,60,67,.3)}:host([ap=day]) .g4pp button.on{background:#3c3c43}
+:host([ap=day]) .g4pp{background:rgba(60,60,67,.08)}:host([ap=day]) .g4pp button{background:transparent}:host([ap=day]) .g4pp button::after{background:rgba(60,60,67,.3)}:host([ap=day]) .g4pp button.on::after{background:#3c3c43}
 :host([ap=day]) .pw{background:var(--ap-tile,#fff);box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(30,30,60,.08)}:host([ap=day]) .pw .ph0{color:rgba(60,60,67,.4)}
 :host([ap=day]) .hw[data-ty="calendar"] .hwi{background:var(--ap-tile,#fff);color:#3c3c43;box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(30,30,60,.08)}
 :host([ap=day]) .hw[data-ty="calendar"] .ev span,:host([ap=day]) .hw[data-ty="calendar"] .no,:host([ap=day]) .hw[data-ty="calendar"] .th,:host([ap=day]) .hw[data-ty="calendar"] .tl .hr span,:host([ap=day]) .hw[data-ty="calendar"] .c-x .dh,:host([ap=day]) .hw[data-ty="calendar"] .c-x .dh b,:host([ap=day]) .hw[data-ty="calendar"] .c-x .hc span{color:rgba(60,60,67,.65)}
@@ -7791,8 +7794,10 @@ const HV_COOK_CSS = `.ck{position:absolute;inset:0;color:#3c3c43;font-family:${F
 .ov .st .tx{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tmc{margin-left:auto;display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:12px;background:#cdc6ef;color:#3f3399;font-size:13px;font-weight:700;flex:none;white-space:nowrap}.tmc svg{width:15px;height:15px}
 .ov .ingr{flex:none;margin-top:16px;padding:16px 18px;display:flex;flex-direction:column;align-items:stretch;gap:0}
-.ov .ingr .ih{display:flex;align-items:center;justify-content:space-between;gap:14px}.ov .ingr b{font-size:17px;font-weight:700}.ov .ingr b span{color:rgba(60,60,67,.6);font-weight:500}.ov .ingr .ig{list-style:none;margin:6px 0 0;padding:0}.ov .ingr .ig li{position:relative;padding:11px 0;font-size:16px;line-height:1.35;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}.ov .ingr .ig li+li::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:rgba(60,60,67,.12)}
+.ov .ingr .ih{display:flex;align-items:center;justify-content:space-between;gap:14px}.ov .ingr b{font-size:17px;font-weight:700;white-space:nowrap;flex:none}.ov .ingr b span{color:rgba(60,60,67,.6);font-weight:500}
+.ck .addl .short{display:none}.ov .ingr .ig{list-style:none;margin:6px 0 0;padding:0}.ov .ingr .ig li{position:relative;padding:11px 0;font-size:16px;line-height:1.35;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}.ov .ingr .ig li+li::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:rgba(60,60,67,.12)}
 .ck .addl{display:flex;align-items:center;gap:6px;padding:10px 14px;border-radius:14px;background:#cdc6ef;color:#3f3399;font-weight:700;font-size:15px;white-space:nowrap;flex:none}.ck .addl svg{width:18px;height:18px}.ck .addl[aria-disabled=true]{opacity:.45;cursor:default}
+@media (max-width:430px){.ov .ingr .ih{gap:8px}.ck .addl{padding:8px 10px;font-size:13px;gap:4px}.ck .addl svg{width:16px;height:16px}.ck .addl .full{display:none}.ck .addl .short{display:inline}}
 /* recipe list */
 .ls{position:absolute;inset:0;overflow-y:auto;padding:40px 40px 40px;overscroll-behavior:contain}
 .ls h1{margin:4px 0 22px;font-size:40px;font-weight:800;letter-spacing:-.02em;color:#3c3c43}
@@ -8219,7 +8224,7 @@ ${(() => { const start = `<button class="start" data-a="start"${r.steps.length ?
         const save = `<button class="save${on ? ' done' : ''}" data-a="saveov">${on ? hvCookIc('check') + 'Saved' : hvCookIc('bookmark') + 'Save Recipe'}</button>`;
         return `<div class="acts">${save}${start}</div>`; })()}
 ${r.steps.length ? `<div class="tl steps">${r.steps.map((s, i) => `<button class="st" data-go="${i}"><span class="n">${i + 1}</span><span class="tx">${esc(s.text)}</span>${s.timer ? `<span class="tmc">${HV_COOK_SVG.timer}${esc(hvCookTime(s.timer.minutes))}</span>` : ''}</button>`).join('')}</div>` : ''}
-${r.ingredients.length ? `<div class="tl ingr"><div class="ih"><b>Ingredients <span>· ${r.ingredients.length}</span></b><button class="addl" data-a="rem" aria-disabled="${!tid || done}"${tid ? ` title="Adds them to ${esc(tname(tid))}"` : ' title="No to-do list in Home Assistant"'}>${HV_COOK_SVG.list}${done ? 'Added' : 'Add to Reminders'}</button></div><ul class="ig">${r.ingredients.map(it => `<li>${esc(it)}</li>`).join('')}</ul></div>` : ''}</div></div>`; }
+${r.ingredients.length ? `<div class="tl ingr"><div class="ih"><b>Ingredients <span>· ${r.ingredients.length}</span></b><button class="addl" data-a="rem" aria-disabled="${!tid || done}"${tid ? ` title="Adds them to ${esc(tname(tid))}"` : ' title="No to-do list in Home Assistant"'} aria-label="${done ? 'Added' : 'Add to Reminders'}">${HV_COOK_SVG.list}${done ? 'Added' : '<span class="full">Add to Reminders</span><span class="short">Add</span>'}</button></div><ul class="ig">${r.ingredients.map(it => `<li>${esc(it)}</li>`).join('')}</ul></div>` : ''}</div></div>`; }
     else { const s = r.steps[st.step], n = r.steps.length;
       h = `<div class="sv"><div class="bar"><div class="th art" style="--art:${art(r, st.r)}"></div><b>${esc(r.name)}</b><div class="prog" aria-label="Step ${st.step + 1} of ${n}">${r.steps.map((_, i) => `<i class="${i < st.step ? 'd' : i === st.step ? 'c' : ''}"></i>`).join('')}</div><button class="cx" data-a="ov" aria-label="Close the steps">${HV_COOK_SVG.x}</button></div>
 <div class="lab">STEP ${st.step + 1} OF ${n}</div><div class="main"><div class="big">${hvCookMark(s.text)}</div>${s.items.length ? `<div class="ing">${s.items.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}</div>
@@ -9218,7 +9223,7 @@ function hvOpenCalApp(hub, app) {
 .wkh{display:grid;grid-template-columns:52px repeat(7,1fr);flex:none;padding:2px 0 4px}
 .dh{text-align:center}
 .dh .w{font-size:11px;font-weight:650;letter-spacing:.06em;color:rgba(255,255,255,.55)}
-.dh .n{width:32px;height:32px;margin:2px auto 0;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:500;border-radius:50%}
+.dh .n{all:unset;cursor:pointer;width:32px;height:32px;margin:2px auto 0;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:500;border-radius:50%;color:inherit}
 .dh.tod .w{color:#ff453a}.dh.tod .n{background:#ff3b30;color:#fff}
 .ad{flex:none;display:grid;grid-template-columns:52px repeat(7,1fr);gap:3px 4px;padding:0 4px 6px;max-height:96px;overflow:auto}
 .ad .blk{position:relative;height:auto;min-height:0;width:100%}
@@ -9354,6 +9359,22 @@ function hvOpenCalApp(hub, app) {
 :host([hv-day]) .wk,:host([hv-day]) .mhead{background-image:linear-gradient(to right,#f4f4f7 0,#f4f4f7 calc(100% / 7),transparent calc(100% / 7),transparent calc(600% / 7),#f4f4f7 calc(600% / 7),#f4f4f7 100%);background-repeat:no-repeat}
 :host([hv-day]) .pill{height:20px;border-radius:10px;padding:0 7px;gap:5px;box-sizing:border-box;background:color-mix(in srgb,var(--ec,#af52de) 28%,#fff);color:color-mix(in srgb,var(--ec,#af52de) 75%,#1a1a1a);font-weight:500}
 :host([hv-day]) .pill i{width:8px;height:8px;background:currentColor;opacity:.75}
+:host([hv-day]) .dh .w{color:rgba(60,60,67,.55)}
+:host([hv-day]) .dh.tod .w{color:#ff3b30}
+:host([hv-day]) .dh .n{color:#3c3c43;background:transparent;border:0;box-shadow:none}
+:host([hv-day]) .dh.tod .n{background:#ff3b30;color:#fff}
+:host([hv-day]) .hl{color:rgba(60,60,67,.45)}
+:host([hv-day]) .cols{background-image:repeating-linear-gradient(to bottom,rgba(60,60,67,.12) 0 1px,transparent 1px ${HV_CAL_HOUR}px)}
+:host([hv-day]) .col + .col{box-shadow:inset 1px 0 rgba(60,60,67,.1)}
+:host([hv-day]) .blk{background:color-mix(in srgb,var(--c) 22%,#fff);color:color-mix(in srgb,var(--c) 75%,#1a1a1a)}
+:host([hv-day]) .lg h3{color:rgba(60,60,67,.55)}
+:host([hv-day]) .li{background:#fff;color:#3c3c43;box-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 18px rgba(30,30,60,.06)}
+:host([hv-day]) .empty{color:rgba(60,60,67,.55)}
+:host([hv-day]) .mn{color:#3c3c43}
+:host([hv-day]) .mn.cur{color:#ff3b30}
+:host([hv-day]) .yg b{color:rgba(60,60,67,.45)}
+:host([hv-day]) .yg button{color:#3c3c43}
+:host([hv-day]) .yg button.tod{background:#ff3b30;color:#fff}
 </style>`;
   host.shadowRoot.innerHTML = css + `<div class="win" aria-label="Calendar">
 <div class="tb"><div class="left"><button class="ib" type="button" data-act="cal" aria-label="Calendar"><ha-icon icon="mdi:calendar-month"></ha-icon></button><button class="ib" type="button" data-act="list" aria-label="List"><ha-icon icon="mdi:format-list-bulleted"></ha-icon></button><button class="ib" type="button" data-act="add" aria-label="Add event"><ha-icon icon="mdi:plus"></ha-icon></button></div>
@@ -9457,7 +9478,8 @@ function hvOpenCalApp(hub, app) {
       let cells = letters.map(ch => `<b>${ch}</b>`).join('');
       for (let i = 0; i < pad; i++) cells += '<b></b>';
       for (let d = 1; d <= dim; d++) { const dt = new Date(year, m, d), tod = dayKey(dt) === today; cells += `<button type="button" class="${tod ? 'tod' : ''}" data-day="${hvCalYmd(dt)}">${d}</button>`; }
-      html += `<div><button type="button" class="mn" data-month="${year}-${hvCalPad(m + 1)}">${esc(first.toLocaleDateString(lang, { month: 'long' }))}</button><div class="yg">${cells}</div></div>`; }
+      const curM = year === new Date().getFullYear() && m === new Date().getMonth();
+      html += `<div><button type="button" class="mn${curM ? ' cur' : ''}" data-month="${year}-${hvCalPad(m + 1)}">${esc(first.toLocaleDateString(lang, { month: 'long' }))}</button><div class="yg">${cells}</div></div>`; }
     return `<div class="ywrap">${html}</div><div class="hint">${esc(hintFor())}</div>`; }
   function pageHtml(offset) {
     if (st.mode === 'list') return listPage();
@@ -12494,8 +12516,8 @@ function hvMdiLine(icon) {
     lightbulb: 'lightbulb-outline', 'lightbulb-on': 'lightbulb-on-outline',
     lock: 'lock-outline', 'lock-open': 'lock-open-outline', cog: 'cog-outline',
     sofa: 'sofa-outline', 'movie-open': 'movie-open-outline', movie: 'movie-open-outline',
-    'bed-king': 'bed-king-outline', car: 'car-outline', palette: 'palette-outline',
-    'gamepad-variant': 'gamepad-variant-outline'
+    'bed-king': 'bed-king-outline', bed: 'bed-outline', car: 'car-outline', palette: 'palette-outline',
+    'gamepad-variant': 'gamepad-variant-outline', lamp: 'lamp-outline', lamps: 'lamps-outline'
   };
   if (map[raw]) return 'mdi:' + map[raw];
   return 'mdi:' + raw; // fire, garage, thermometer, thermostat, television, speaker, weather, fan have no -outline in MDI
@@ -12546,8 +12568,9 @@ const HV_BTNS_CSS = `
   .clk{width:72px;height:72px}.bt{padding:8px}
   .pgd{bottom:30px}
   .pill{height:28px;font-size:14px;padding:0 11px}
-  .bt .pill ha-icon{--mdc-icon-size:16px;width:16px;height:16px;margin:0;color:inherit}
-}`;
+}
+.bt .pill ha-icon{--mdc-icon-size:16px;width:16px;height:16px;margin:0;color:inherit}
+`;
 function hvBtnsClockSvg(dark, now) {
   const fg = dark ? '#f5f5f7' : '#3c3c43', face = dark ? '#2c2c2e' : '#fff', rim = dark ? '#48484a' : '#d1d1d6';
   const d = now || new Date();
