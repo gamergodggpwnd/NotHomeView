@@ -10553,8 +10553,8 @@ class HVHubCard extends HTMLElement {
   _g4Place() {
     const w = this._w, g = this._g4G, c = this._config; if (!w || !g || this._g4Dragging) return;
     const l = w.querySelector('.g4l'), n = w.querySelector('.g4n'), dt = w.querySelector('.g4pd'); if (!l) return;
-    // Activity Bar: 358 x 83 (radius 26). Landscape / phone: left edge on the clock text, 60 px (landscape) / 33 px (phone) above the bottom, page dots under it.
-    // iPad portrait: top-right, vertically centred on the big clock digits, right edge on the grid / calendar card.
+    // Activity Bar: 358 x 83 (radius 26). iPad landscape left 48 / top 677; iPhone left 28 / top 728 (spec; greeting/clock text may still start at 16).
+    // iPad portrait 820x1180: left 425, top 232.5 (right 783), page dots under it at top 323.5.
     const W = g.W || w.clientWidth, H = g.H || w.clientHeight, wr = Math.round(Math.min(g.lw, Math.max(200, 380 * g.s))), BW = 358, BH = 83;
     const tab = !!(g.port && W >= 700), vis = !!(n && !n.hidden), dots = !!(dt && !dt.hidden && vis);
     const cc = hvG4CornerRead(this, 'clock_corner', 'tl'), pc = tab ? 'tr' : hvG4CornerRead(this, 'pill_corner', 'bl');
@@ -10573,8 +10573,8 @@ class HVHubCard extends HTMLElement {
       if (pTop + BH > H) { pTop = H - BH; cTop = pTop - ch - gap; }
     }
     const put = (el, x, y) => { if (!el) return; el.style.left = Math.round(x) + 'px'; el.style.top = Math.round(y) + 'px'; el.style.width = wr + 'px'; el.style.right = 'auto'; el.style.bottom = 'auto'; };
-    const putN = (x, y) => { if (!n) return; n.style.left = Math.round(x) + 'px'; n.style.top = Math.round(y) + 'px'; n.style.width = ''; n.style.right = 'auto'; n.style.bottom = 'auto';
-      if (dt) { dt.style.left = Math.round(x) + 'px'; dt.style.top = Math.round(y + BH + 8) + 'px'; } };
+    const putN = (x, y) => { if (!n) return; n.style.left = x + 'px'; n.style.top = y + 'px'; n.style.width = ''; n.style.right = 'auto'; n.style.bottom = 'auto';
+      if (dt) { dt.style.left = x + 'px'; dt.style.top = (y + BH + 8) + 'px'; } };
     if (g.port) {
       // Portrait: the clock is the scrolling header (left/right from the corner).
       l.style.left = l.style.top = l.style.right = l.style.bottom = '';
@@ -10583,8 +10583,14 @@ class HVHubCard extends HTMLElement {
       l.style.marginRight = (cc === 'tr' || cc === 'br') ? '0' : 'auto';
       l.dataset.corner = cc;
       if (tab) { const sc = w.querySelector('.g4scroll'), t = l.querySelector('.g4t');
-        if (sc && t && n && n.parentNode === sc) { const sr = sc.getBoundingClientRect(), tr = t.getBoundingClientRect(); putN(W - g.mR - BW, tr.top - sr.top + sc.scrollTop + tr.height / 2 - BH / 2); } }
-      else putN(pLeft, pTop);
+        if (sc && t && n && n.parentNode === sc) {
+          const sr = sc.getBoundingClientRect();
+          // Approved 820x1180 box: left 425, top 232.5 (right 783, cy 274). Other tablet portrait: 37px inset, centred on the clock.
+          const x = (W === 820 && H === 1180) ? (425 - sr.left + sc.scrollLeft) : (W - 37 - BW - sr.left + sc.scrollLeft);
+          const y = (W === 820 && H === 1180) ? (232.5 - sr.top + sc.scrollTop) : (t.getBoundingClientRect().top - sr.top + sc.scrollTop + t.getBoundingClientRect().height / 2 - BH / 2);
+          putN(x, y);
+        } }
+      else putN(W < 700 ? 28 : pLeft, pTop);
       this._g4FlowPort(cTop, ch, (!tab && vis) ? pTop : null, blk, H, cc, pc);
       return;
     }
