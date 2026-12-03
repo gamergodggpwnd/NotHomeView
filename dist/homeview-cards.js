@@ -7781,7 +7781,8 @@ const hvCookFromAgent = x => { if (!x || typeof x !== 'object') return null; con
 const hvCookParse = text => { const j = hvCookJson(text); if (j == null || typeof j !== 'object') return null;
   const arr = Array.isArray(j) ? j : Array.isArray(j.recipes) ? j.recipes : Array.isArray(j.results) ? j.results : Array.isArray(j.items) ? j.items : (j.title || j.name) ? [j] : [];
   const out = arr.map(hvCookFromAgent).filter(Boolean).slice(0, 8); return out.length ? out : null; };
-const hvCookPrompt = (q, n) => `Find ${n} recipes for ${String(q || '').trim()}. For each recipe include the title, source name, source URL, time in minutes, servings, a short description, ingredients, and steps (with a timer in minutes when a step needs one).`;
+const hvCookPrompt = (q, n, exclude) => { const base = `Find ${n} recipes for ${String(q || '').trim()}. For each recipe include the title, source name, source URL, time in minutes, servings, a short description, ingredients, and steps (with a timer in minutes when a step needs one).`;
+  const names = (Array.isArray(exclude) ? exclude : []).map(x => String(x || '').trim()).filter(Boolean); return names.length ? base + ' Do not include these recipes I already have: ' + names.join('; ') + '. Give ' + n + ' different recipes.' : base; };
 const HV_COOK_ERR = /unexpected error|problem (talking|communicating)|(invalid|incorrect|wrong) api key|unauthori[sz]ed|authenticat(ion|e) (error|failed)|quota|rate.?limit|resource.exhausted|\b429\b|too many requests|service (is )?(down|unavailable)/i;
 const HV_COOK_NOWEB = /\b(can(?:'|’)?t|cannot|can not|unable to|not able to|don(?:'|’)?t have (?:access|the ability)|no (?:way|ability))\b[^.]{0,70}\b(search|browse|web|internet|online|look up)|only (?:help|control|handle|assist|manage)|couldn(?:'|’)?t understand|don(?:'|’)?t understand|not (?:sure )?what you mean/i;
 // what an agent's reply means: recipes, "can't search the web", an error, or text we can't read as recipes
@@ -7987,7 +7988,7 @@ const HV_COOK_IC = { info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M1
   warn: '<path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.1"/>', ret: '<path d="M20 6v6a3 3 0 0 1-3 3H5M9 10.5 4.5 15 9 19.5"/>', scene: '<path d="M12 3l1.9 5.2L19 10l-5.1 1.8L12 17l-1.9-5.2L5 10l5.1-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
   flame: '<path d="M12 22c4 0 7-2.8 7-6.8 0-3.6-2.4-5.7-3.8-8.7-.6 2-1.6 3-2.7 3.2.3-3.2-1-5.8-3.5-7.7.2 3.7-4 6.3-4 11.7C5 19.2 8 22 12 22z"/>', list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/>',
   home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.8V20h13V9.8"/><path d="M10 20v-5.5h4V20"/>', timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.8M10 2.5h4M19 6l1.5-1.5"/>', play: '<path d="M7 4.5v15l12.5-7.5z"/>',
-  chevl: '<path d="M15 5l-7 7 7 7"/>', ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>' };
+  chevl: '<path d="M15 5l-7 7 7 7"/>', chevr: '<path d="M9 5l7 7-7 7"/>', ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>' };
 const hvCookIc = (n, c) => `<svg class="ico${c ? ' ' + c : ''}" viewBox="0 0 24 24" aria-hidden="true">${HV_COOK_IC[n] || ''}</svg>`;
 const HV_COOK_FAV = ['#e55a35', '#2f6f73', '#9a6a2f', '#c7472c', '#3f3399', '#4f9a45', '#0a84ff', '#af52de'];
 const hvCookFav = s => { let h = 0; for (const c of String(s || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return HV_COOK_FAV[h % HV_COOK_FAV.length]; };
@@ -8233,6 +8234,12 @@ const HV_COOK_SX_CSS = `
 /* result cards */
 .sx .sx-rg{display:grid;gap:14px;grid-template-columns:1fr 1fr;grid-template-rows:repeat(2,minmax(0,1fr));flex:1;min-height:0}
 .sx .sx-rg.many{grid-template-rows:none;grid-auto-rows:minmax(250px,1fr)}
+.sx .sx-res{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.sx .sx-res .sx-rg{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.sx .sx-res .sx-rg::-webkit-scrollbar{display:none}
+.sx .sx-pager{flex:none;display:flex;gap:10px;margin-top:12px;position:sticky;bottom:0;z-index:2;padding:8px 0 2px;background:var(--bgc)}
+.sx .sx-pager .sx-bt[disabled],.sx .sx-pager .sx-bt[aria-disabled=true]{opacity:.45;pointer-events:none;cursor:default}
+.sx .sx-pager .sx-bt.go .ico{fill:none;stroke:currentColor}
 ${hvCookCardCss('.ck.dk')}
 /* lists */
 .sx .sx-two{display:flex;gap:20px;flex:none}
@@ -8372,7 +8379,7 @@ function hvOpenCooking(hub, app, at, opt) {
     if (sx.savedMsg && onS) return ['sx-capr saved', `<span class="l">${hvCookIc('check')}<span>Saved to Cooking · ${esc(sx.savedMsg)}</span></span><button class="lnk" data-sx="viewsaved">View in Cooking</button>`];
     const row = (l, link, ln) => ['sx-capr', `<span class="l">${l}</span>${link ? `<button class="lnk" data-sx="${ln || 'change'}">${link}</button>` : ''}`];
     if (onS && s) { if (s.phase === 'asking') return row('<span>Usually takes a few seconds · you can keep browsing Cooking</span>', 'Cancel', 'cancel');
-      if (s.phase === 'results') return row(`${hvCookIc('scene')}<span><b>${s.recipes.length} recipe${s.recipes.length === 1 ? '' : 's'}</b> from ${esc(s.agent.name)} · tap Save to keep one in Cooking</span>`, 'Ask again', 'again');
+      if (s.phase === 'results') return row(`${hvCookIc('scene')}<span><b>${s.recipes.length} recipe${s.recipes.length === 1 ? '' : 's'}</b> from ${esc(s.agent.name)}${(s.page > 0 || (s.pages && s.pages.length > 1)) ? ' · page ' + ((s.page || 0) + 1) : ''} · tap Save to keep one in Cooking</span>`, 'Ask again', 'again');
       if (s.phase === 'noweb') return row(`${hvCookIc('warn')}<span>${s.agent.def ? 'Default Assist agent' : 'Assist agent'}: <b>${esc(s.agent.name)}</b> · can't search the web</span>`, 'Change');
       return row(`${hvCookIc('warn')}<span><b>${esc(s.agent.name)}</b> · ${s.phase === 'raw' ? "didn't answer with recipes" : "couldn't answer"}</span>`, 'Ask again', 'again'); }
     if (ag.builtin) return row(`${hvCookIc('warn')}<span>${ag.def ? 'Default Assist agent' : 'Assist agent'}: <b>${esc(ag.name)}</b> · can't search the web</span>`, 'Change');
@@ -8412,7 +8419,9 @@ function hvOpenCooking(hub, app, at, opt) {
     if (s.phase === 'asking') { const stp = s.step || 1;
       return `<div class="sx-t sx-stat"><div class="sx-bigorb"><i class="sx-orb"></i><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="34" fill="none" stroke="#8a7ff0" stroke-opacity=".25" stroke-width="4"/><path d="M38 4a34 34 0 0 1 34 34" fill="none" stroke="var(--acc)" stroke-width="4" stroke-linecap="round"/></svg></div><div><h2>Asking Assist…</h2><p>${esc(ag.name)} is looking for “${esc(q)}”</p></div>
 <div class="sx-steps"><div class="dn">${hvCookIc('check')}Sent your question</div><div class="${stp > 1 ? 'dn' : ''}">${stp > 1 ? hvCookIc('check') : hvCookIc('globe')}Searching the web…</div><div class="${stp > 1 ? '' : 'nx'}">${hvCookIc('list')}Putting recipes together</div></div></div><div class="sx-rg" data-sk>${Array.from({ length: HV_COOK_ASK_N }, skCard).join('')}</div>`; }
-    if (s.phase === 'results') return `<div class="sxc sx-rg${s.recipes.length > 4 ? ' many' : ''}">${s.recipes.map(cardHtml).join('')}</div>`;
+    if (s.phase === 'results') { const page = s.page || 0, prevOff = page <= 0, busy = !!s.more;
+      const pager = `<div class="sxc sx-pager"><button class="sx-bt sv" data-sx="prev"${prevOff ? ' disabled aria-disabled="true"' : ''} aria-label="Previous recipes">${hvCookIc('chevl')}Previous</button><button class="sx-bt go" data-sx="next"${busy ? ' disabled aria-disabled="true"' : ''} aria-label="Next recipes">${busy ? spinSvg : hvCookIc('chevr')}${busy ? 'Finding 6 more…' : 'Next'}</button></div>`;
+      return `<div class="sx-fill sx-res"><div class="sxc sx-rg${s.recipes.length > 4 ? ' many' : ''}">${s.recipes.map(cardHtml).join('')}</div>${pager}</div>`; }
     let left = '';
     if (s.phase === 'noweb') left += (s.text ? `<div class="sx-t sx-bub"><i class="sx-orb w"></i><div><div class="lab">${esc(ag.name)} says</div><div class="tx">${esc(s.text)}</div></div></div>` : '')
       + `<div class="sx-hint"><h4>${hvCookIc('warn')}${ag.def ? 'Your default Assist agent' : esc(ag.name)} can't search the web</h4><p>${ag.builtin ? 'The built-in Home Assistant agent only controls devices. ' : esc(ag.name) + ' said it can\'t search the web. '}To find recipes online, pick an AI agent that has web search turned on, like OpenAI, Google, Anthropic or Ollama with a search tool.</p></div>`;
@@ -8436,9 +8445,9 @@ function hvOpenCooking(hub, app, at, opt) {
     if (ag.builtin) { capSet(ag.id, 'no'); sx.s = { phase: 'noweb', q, agent: ag, text: '' }; sxPaint(); return; }   // the built-in agent only runs home commands: not asked
     sx.s = { phase: 'asking', q, agent: ag, step: 1 }; sxPaint(); if (inp) inp.blur();
     let done = false; const finish = r => { if (done || tok !== sx.tok) return; done = true; endRun(); const s = { q, agent: ag };
-      if (r.kind === 'ok') { capSet(ag.id, 'ok'); const recs = (r.recipes || []).map(x => Object.assign({}, x, { image: '' })); Object.assign(s, { phase: 'results', recipes: recs });
+      if (r.kind === 'ok') { capSet(ag.id, 'ok'); const recs = (r.recipes || []).map(x => Object.assign({}, x, { image: '' })); Object.assign(s, { phase: 'results', recipes: recs, pages: [recs], page: 0, more: false });
         sx.s = s; if (st.view === 'list' || st.view === 'search') sxPaint(); else toast('Recipe results are ready in Cooking');
-        hvCookEnrich(recs, H(), upd => { if (tok !== sx.tok || !sx.s || sx.s.q !== q) return; if (upd.allDead) sx.s = { q, agent: ag, phase: 'error', msg: '' }; else sx.s = Object.assign({}, sx.s, { recipes: upd.recipes }); if (st.view === 'list' || st.view === 'search') sxPaint(); }); return; }
+        hvCookEnrich(recs, H(), upd => { if (tok !== sx.tok || !sx.s || sx.s.q !== q) return; if (upd.allDead) sx.s = { q, agent: ag, phase: 'error', msg: '' }; else { const recs2 = upd.recipes; sx.s = Object.assign({}, sx.s, { recipes: recs2, pages: [recs2], page: 0 }); } if (st.view === 'list' || st.view === 'search') sxPaint(); }); return; }
       else if (r.kind === 'noweb') { capSet(ag.id, 'no'); Object.assign(s, { phase: 'noweb', text: r.text }); }
       else if (r.kind === 'raw') Object.assign(s, { phase: 'raw', text: r.text }); else Object.assign(s, { phase: 'error', msg: r.msg, quota: r.quota, timeout: r.kind === 'timeout' });
       sx.s = s; if (st.view === 'list' || st.view === 'search') sxPaint(); else toast('The recipe search finished'); };
@@ -8452,9 +8461,41 @@ function hvOpenCooking(hub, app, at, opt) {
       sx.unsub = p;
       Promise.resolve(p).then(u => { if (typeof u !== 'function') return; if (done || tok !== sx.tok) { try { u(); } catch (e) {} } else if (sx.unsub === p) sx.unsub = u; }, e => finish({ kind: 'error', msg: String(e && e.message || e || '').slice(0, 160) })); }
     catch (e) { finish({ kind: 'error', msg: String(e && e.message || e || '').slice(0, 160) }); } };
+  const pageTitles = pages => { const o = []; (pages || []).forEach(p => (p || []).forEach(r => { const n = String((r && r.name) || '').trim(); if (n) o.push(n); })); return o; };
+  const showPage = i => { const cur = sx.s; if (!cur || cur.phase !== 'results' || !cur.pages || i < 0 || i >= cur.pages.length) return;
+    sx.s = Object.assign({}, cur, { recipes: cur.pages[i], page: i }); sxPaint(); };
+  const askMore = () => { const cur = sx.s, q = cur && cur.q, ag = cur && cur.agent; if (!cur || cur.phase !== 'results' || !q || cur.more) return;
+    if ((cur.page || 0) + 1 < (cur.pages || []).length) { showPage(cur.page + 1); return; }
+    if (!ag || ag.builtin) { toast('This assistant can\'t search the web'); return; }
+    const exclude = pageTitles(cur.pages), tok = ++sx.tok; endRun();
+    sx.s = Object.assign({}, cur, { more: true }); sxPaint();
+    let done = false; const finish = r => { if (done || tok !== sx.tok) return; done = true; endRun();
+      const now = sx.s; if (!now || now.q !== q || now.phase !== 'results') return;
+      if (r.kind !== 'ok') { sx.s = Object.assign({}, now, { more: false }); sxPaint();
+        toast(r.kind === 'timeout' ? 'Took too long to find more recipes' : r.kind === 'noweb' ? 'This assistant can\'t search the web' : 'Couldn\'t find more recipes'); return; }
+      const seen = new Set(exclude.map(n => n.toLowerCase()));
+      const recs = (r.recipes || []).filter(x => x && x.name && !seen.has(String(x.name).trim().toLowerCase())).map(x => Object.assign({}, x, { image: '' })).slice(0, HV_COOK_ASK_N);
+      if (!recs.length) { sx.s = Object.assign({}, now, { more: false }); sxPaint(); toast('No more recipes right now'); return; }
+      const pages = (now.pages || []).concat([recs]), go = now.page === (now.pages || []).length - 1;
+      sx.s = Object.assign({}, now, { more: false, pages, page: go ? pages.length - 1 : now.page, recipes: go ? recs : now.recipes });
+      if (st.view === 'list' || st.view === 'search') sxPaint();
+      hvCookEnrich(recs, H(), upd => { if (tok !== sx.tok || !sx.s || sx.s.q !== q) return;
+        const recs2 = upd.allDead ? recs : upd.recipes, pages2 = (sx.s.pages || []).slice(), at = pages.length - 1; pages2[at] = recs2;
+        sx.s = Object.assign({}, sx.s, { pages: pages2, recipes: sx.s.page === at ? recs2 : sx.s.recipes }); if (st.view === 'list' || st.view === 'search') sxPaint(); }); };
+    const msg = { type: 'assist_pipeline/run', start_stage: 'intent', end_stage: 'intent', input: { text: hvCookPrompt(q, HV_COOK_ASK_N, exclude) }, conversation_id: sx.convId || null }; if (ag.id) msg.pipeline = ag.id;
+    sx.to = setTimeout(() => finish({ kind: 'timeout' }), HV_COOK_ASK_MS);
+    try { const p = H().connection.subscribeMessage(ev => { if (done || tok !== sx.tok) return; const d = (ev && ev.data) || {};
+        if (ev.type === 'intent-end') { const o = d.intent_output || {}, r = o.response || {}; if (o.conversation_id) sx.convId = o.conversation_id; finish(hvCookClassify((r.speech && r.speech.plain && r.speech.plain.speech) || '', r.response_type)); }
+        else if (ev.type === 'error') finish({ kind: 'error', msg: String(d.message || d.code || '').slice(0, 160) });
+        else if (ev.type === 'run-end') finish({ kind: 'error', msg: '' }); }, msg);
+      sx.unsub = p;
+      Promise.resolve(p).then(u => { if (typeof u !== 'function') return; if (done || tok !== sx.tok) { try { u(); } catch (e) {} } else if (sx.unsub === p) sx.unsub = u; }, e => finish({ kind: 'error', msg: String(e && e.message || e || '').slice(0, 160) })); }
+    catch (e) { finish({ kind: 'error', msg: String(e && e.message || e || '').slice(0, 160) }); } };
   const saveRes = i => { const s = sx.s, x = s && s.recipes && s.recipes[i]; if (!x || isSaved(x)) return; if (!hvCookSaveRecipe(x)) { toast('Couldn\'t save on this iPad (storage is full)'); return; } sx.just = x.key; sx.savedMsg = x.name; cfg = getCfg(); sxPaint(); };
-  const rememberSearch = () => { const b = root && root.querySelector('[data-p=body]'); if (b) sx.scroll = b.scrollTop; st.backSearch = true; };
-  const backToSearch = () => { voiceStop(); st.view = 'search'; st.backSearch = false; paint(); const b = root && root.querySelector('[data-p=body]'); if (b && sx.scroll != null) b.scrollTop = sx.scroll; };
+  const searchScrollEl = () => { const body = root && root.querySelector('[data-p=body]'), rg = body && body.querySelector('.sx-res .sx-rg');
+    return (rg && rg.scrollHeight > rg.clientHeight + 2) ? rg : body; };
+  const rememberSearch = () => { const b = searchScrollEl(); if (b) sx.scroll = b.scrollTop; st.backSearch = true; };
+  const backToSearch = () => { voiceStop(); st.view = 'search'; st.backSearch = false; paint(); const b = searchScrollEl(); if (b && sx.scroll != null) b.scrollTop = sx.scroll; };
   const openRecipe = x => { if (!x) return; const k = cfg.recipes.findIndex(r => r.key && r.key === x.key); if (k >= 0) { st.r = k; st.ext = null; } else { st.r = -1; st.ext = x; } hvCookOpenedPush(R() || x); };
   const openRes = i => { const s = sx.s, x = s && s.recipes && s.recipes[i]; if (!x) return; rememberSearch(); openRecipe(x); go('ov'); };
   const goRes = i => { const s = sx.s, x = s && s.recipes && s.recipes[i]; if (!x) return; if (!x.steps.length) { toast('This recipe has no steps to cook'); return; }
@@ -8463,6 +8504,8 @@ function hvOpenCooking(hub, app, at, opt) {
     if (a === 'orb') { sx.picker = !sx.picker; sxPaint(); return; }
     if (a === 'pill') { if (q) askSx(); else { sx.picker = !sx.picker; sxPaint(); } return; }
     if (a === 'ask') askSx(); else if (a === 'again') askSx(sx.s ? sx.s.q : sx.q);
+    else if (a === 'prev') showPage((sx.s && sx.s.page) || 0 ? sx.s.page - 1 : -1);
+    else if (a === 'next') askMore();
     else if (a === 'sug' || a === 'rec') { sx.q = t.dataset.q; if (inp) inp.value = sx.q; askSx(sx.q); }
     else if (a === 'clear') { sx.q = ''; if (inp) inp.value = ''; sx.savedMsg = ''; if (sx.s && sx.s.phase === 'asking') { sx.tok++; endRun(); } sx.s = null; sx.picker = false; st.view = 'list'; sx.focus = true; sxPaint(); if (inp) inp.focus(); }
     else if (a === 'home') { sx.picker = false; sx.savedMsg = ''; st.view = 'list'; sxPaint(); }
