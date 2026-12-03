@@ -10631,9 +10631,17 @@ class HVHubCard extends HTMLElement {
     w.style.setProperty('--g4pad', Math.round(pad) + 'px');
     const rows = this._g4Rows || 0, l = w.querySelector('.g4l'), clockH = l ? l.offsetHeight : Math.round(224 * g.s), gap = 16;
     const natural = clockH + gap + rows * g.C + Math.max(0, rows - 1) * g.g, avail = Math.max(0, H - st - sb - sbb);
-    let R = g.C; if (rows > 0 && natural < avail) R = Math.max(g.C, Math.round((avail - (clockH + gap + Math.max(0, rows - 1) * g.g)) / rows));
-    // Phones only: when the bottom Activity Bar is shown, shrink row height if needed so no tile hit box overlaps or touches the bar. The bar itself is not moved or resized. iPad is unchanged (pTop is not passed).
-    if (pTop != null && (pc === 'bl' || pc === 'br') && rows > 0 && avail > 0) { const fit = Math.floor((avail - (clockH + gap + Math.max(0, rows - 1) * g.g)) / rows); if (fit < R) R = Math.max(44, fit); }
+    const phone = !(g.port && g.W >= 700) && (g.W || 0) < 1000;
+    const phoneBar = pTop != null && (pc === 'bl' || pc === 'br');
+    let R = g.C;
+    if (phone && rows > 0 && avail > 0) {
+      // First screen shows 4 rows with the Activity Bar, or 5 rows when the bar is empty and hidden. Extra packed rows scroll. iPad is unchanged.
+      const vis = Math.max(1, Math.min(rows, phoneBar ? 4 : 5));
+      const fit = Math.floor((avail - (clockH + gap + Math.max(0, vis - 1) * g.g)) / vis);
+      if (fit > 0) R = Math.max(44, fit);
+    } else if (rows > 0 && natural < avail) {
+      R = Math.max(g.C, Math.round((avail - (clockH + gap + Math.max(0, rows - 1) * g.g)) / rows));
+    }
     w.style.setProperty('--gr', R + 'px');
   }
   _g4Bind(el, key) {
@@ -12798,7 +12806,10 @@ const HV_BTNS_CSS = `
 svg.hv-ico{width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);display:block;fill:currentColor;flex:none}
 .bp{position:absolute;inset:0;background:#ededf0;color:#3c3c43;font-family:${FONT};--tile:#fff;--ink:#3c3c43;--ink2:rgba(60,60,67,.62);--act-bg:#cdc6ef;--act-fg:#3f3399;--btn:#f0f0f4}
 .bp.dk{background:#000;--tile:#1c1c1e;--ink:#f5f5f7;--ink2:rgba(235,235,245,.62);--act-bg:#4a4290;--act-fg:#fff;--btn:#2c2c2e;color:#f5f5f7}
-.bg4{position:absolute;left:16px;right:16px;top:58px;bottom:56px;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);gap:14px}
+.bgp{position:absolute;left:0;right:0;top:58px;bottom:56px;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;touch-action:pan-x;-webkit-overflow-scrolling:touch}
+.bgp::-webkit-scrollbar{display:none}
+.bg4{position:relative;flex:0 0 100%;width:100%;min-width:100%;height:100%;box-sizing:border-box;padding:0 16px;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);gap:14px;scroll-snap-align:start;scroll-snap-stop:always}
+.bg4.more{grid-template-rows:repeat(3,1fr)}
 .bt{background:var(--tile);border-radius:26px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 20px rgba(30,30,60,.07);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:4px;padding:12px;min-width:0;min-height:0;overflow:hidden;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent;border:0;color:inherit;font:inherit}
 .bp.dk .bt{box-shadow:none}
 .bt ha-icon,.bt svg.hv-ico,.bt .g{width:54px;height:54px;margin-bottom:8px;--mdc-icon-size:54px;color:var(--ink)}
@@ -12819,11 +12830,13 @@ svg.hv-ico{width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);disp
 .rb2 button ha-icon{--mdc-icon-size:28px;width:28px;height:28px;margin:0}
 .clk-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:default}
 .clk{width:150px;height:150px;flex:none}
-.pgd{position:absolute;left:0;right:0;bottom:24px;display:flex;justify-content:center;gap:8px;pointer-events:none}
+.pgd{position:absolute;left:0;right:0;bottom:24px;display:flex;justify-content:center;gap:8px;pointer-events:auto;z-index:2}
 .pgd i{width:8px;height:8px;border-radius:50%;background:rgba(60,60,67,.25)}.pgd i.on{width:20px;border-radius:4px;background:rgba(60,60,67,.6)}
 .bp.dk .pgd i{background:rgba(235,235,245,.25)}.bp.dk .pgd i.on{background:rgba(235,235,245,.7)}
 @media (max-aspect-ratio: 4/5){
-  .bg4{top:62px;bottom:62px;left:14px;right:14px;grid-template-columns:1fr 1fr;grid-template-rows:196px repeat(4,1fr);gap:12px}
+  .bgp{top:62px;bottom:62px}
+  .bg4{padding:0 14px;grid-template-columns:1fr 1fr;grid-template-rows:196px repeat(4,1fr);gap:12px}
+  .bg4.more{grid-template-rows:repeat(5,1fr)}
   .bt.big{grid-column:1/span 2;grid-row:1;flex-direction:row;padding:16px 20px;gap:10px;align-items:stretch}
   .bt ha-icon,.bt svg.hv-ico,.bt .g{width:38px;height:38px;margin-bottom:4px;--mdc-icon-size:38px}
   .bt b{font-size:19px;line-height:23px}.bt span.s{font-size:15px;line-height:19px}
@@ -12867,6 +12880,34 @@ function hvBtnsPick(hass) {
   const gn = scenes.find(k => k !== gm && /night|sleep|bed/i.test(k + ((S[k].attributes || {}).friendly_name || ''))) || scenes[1] || '';
   const media = first('media_player');
   return { climate: climates[0] || '', light: mainL, pot, garage: cover, morning: gm, night: gn, media };
+}
+function hvBtnsMore(hass, pick) {
+  const S = (hass && hass.states) || {}, ids = Object.keys(S);
+  const used = new Set([pick && pick.climate, pick && pick.light, pick && pick.pot, pick && pick.garage, pick && pick.morning, pick && pick.night, pick && pick.media].filter(Boolean));
+  const prefs = ['light', 'switch', 'fan', 'cover', 'lock', 'climate', 'scene', 'script', 'input_boolean', 'media_player'];
+  const iconOf = (id, s) => {
+    const d = (id || '').split('.')[0], dc = ((s && s.attributes) || {}).device_class || '', ic = ((s && s.attributes) || {}).icon || '';
+    if (ic && String(ic).indexOf('mdi:') === 0) return String(ic).slice(4);
+    if (d === 'light') return 'floor-lamp';
+    if (d === 'switch') return 'light-switch';
+    if (d === 'fan') return 'fan';
+    if (d === 'cover') return (dc === 'garage' || dc === 'gate' || /garage/i.test(id)) ? 'garage' : 'window-closed';
+    if (d === 'lock') return 'lock';
+    if (d === 'climate') return 'thermostat';
+    if (d === 'scene' || d === 'script') return 'palette';
+    if (d === 'media_player') return 'music';
+    return 'toggle-switch';
+  };
+  const out = [];
+  for (const pre of prefs) for (const k of ids) {
+    if (!k.startsWith(pre + '.') || used.has(k)) continue;
+    const s = S[k]; if (!s || s.state === 'unavailable' || s.state === 'unknown') continue;
+    const title = ((s.attributes || {}).friendly_name) || k.split('.')[1].replace(/_/g, ' ');
+    out.push({ id: k, icon: iconOf(k, s), title, domain: pre });
+    used.add(k);
+    if (out.length >= 8) return out;
+  }
+  return out;
 }
 function hvOpenButtonsPage() {
   if (window.__hvButtonsOpen && document.querySelector('homeview-sheet .bp, homeview-sheet')) {
@@ -12919,8 +12960,21 @@ function hvOpenButtonsPage() {
           ? `<div class="bt big" data-k="climate"><div class="th-l"><div class="th-top">${heat ? `<span class="pill">${ico('fire')}Heating</span>` : '<span></span>'}</div><div class="mid"><div class="th-num">${esc(String(tgt))}<sup>°</sup></div></div><div class="nm"><b>${esc(nm(pick.climate, 'Thermostat'))}</b><span class="s">${esc(subL)}</span></div></div><div class="th-r"><span></span><div class="rb2"><button data-k="up" aria-label="Warmer">${ico('chevron-up')}</button><button data-k="down" aria-label="Cooler">${ico('chevron-down')}</button></div></div></div>`
           : `<div class="bt big" data-k="climate"><div class="th-top">${heat ? `<span class="pill">${ico('fire')}Heating</span>` : '<span></span>'}<span class="n">${cl && cl.attributes.current_temperature != null ? 'Now ' + cur + '°' : ''}</span></div><div class="th-num">${esc(String(tgt))}<sup>°</sup></div><div class="th-bot"><div><b>${esc(nm(pick.climate, 'Thermostat'))}</b><span class="s">${esc(cl && cl.attributes.hvac_action ? String(cl.attributes.hvac_action).replace(/^./, c => c.toUpperCase()) : (cl ? cl.state : ''))}</span></div><div class="rb2"><button data-k="down" aria-label="Cooler">${ico('chevron-down')}</button><button data-k="up" aria-label="Warmer">${ico('chevron-up')}</button></div></div></div>`;
         const clock = `<div class="bt clk-wrap">${hvBtnsClockSvg(!dayNow, now)}<span class="s">${esc(phone ? dateS : dateL)}</span></div>`;
-        const tile = (k, icon, title, sub, on) => `<button class="bt${on ? ' act' : ''}" data-k="${k}">${ico(icon)}<b>${esc(title)}</b>${sub ? `<span class="s">${esc(sub)}</span>` : ''}</button>`;
-        root.innerHTML = `<div class="bg4">${therm}${clock}${tile('garage', 'garage', 'Garage', g ? (gClosed ? 'Closed' : 'Open') : '', false)}${tile('light', 'floor-lamp', nm(pick.light, 'Lights'), (pick.light && st(pick.light) && (st(pick.light).attributes.friendly_name ? '' : '')) || (lOn ? lBri : 'Off') ? ((st(pick.light)||{}).attributes.brightness != null && lOn ? lBri : (lOn ? 'On' : 'Off')) : (lOn ? 'On' : 'Off'), !!lOn)}${tile('pot', 'ceiling-light', nm(pick.pot, 'Pot Lights'), pOn ? 'On' : 'Off', !!pOn)}${tile('home', 'home', 'Home', '', false)}${tile('music', 'music', 'Music', mOn ? 'On' : 'Off', false)}${tile('morning', 'white-balance-sunny', nm(pick.morning, 'Good Morning'), '', false)}${tile('night', 'weather-night', nm(pick.night, 'Good Night'), '', false)}</div><div class="pgd"><i class="on"></i><i></i></div>`;
+        const tile = (k, icon, title, sub, on, id) => `<button class="bt${on ? ' act' : ''}" data-k="${k}"${id ? ` data-id="${esc(id)}"` : ''}>${ico(icon)}<b>${esc(title)}</b>${sub ? `<span class="s">${esc(sub)}</span>` : ''}</button>`;
+        const more = hvBtnsMore(h, pick).map(e => {
+          const es = st(e.id), on = !!(es && (es.state === 'on' || es.state === 'open' || es.state === 'unlocked' || es.state === 'playing' || es.state === 'paused'));
+          let sub = es ? String(es.state || '') : '';
+          if (es && e.domain === 'light' && es.state === 'on' && es.attributes && es.attributes.brightness != null) sub = Math.round(es.attributes.brightness / 2.55) + '%';
+          else if (es && (e.domain === 'scene' || e.domain === 'script')) sub = '';
+          else if (sub) sub = sub.charAt(0).toUpperCase() + sub.slice(1);
+          return tile('ent', e.icon, e.title, sub, on, e.id);
+        }).join('');
+        const pg = root._pg || 0;
+        const html = `<div class="bgp">${`<div class="bg4">${therm}${clock}${tile('garage', 'garage', 'Garage', g ? (gClosed ? 'Closed' : 'Open') : '', false)}${tile('light', 'floor-lamp', nm(pick.light, 'Lights'), (pick.light && st(pick.light) && (st(pick.light).attributes.friendly_name ? '' : '')) || (lOn ? lBri : 'Off') ? ((st(pick.light)||{}).attributes.brightness != null && lOn ? lBri : (lOn ? 'On' : 'Off')) : (lOn ? 'On' : 'Off'), !!lOn)}${tile('pot', 'ceiling-light', nm(pick.pot, 'Pot Lights'), pOn ? 'On' : 'Off', !!pOn)}${tile('home', 'home', 'Home', '', false)}${tile('music', 'music', 'Music', mOn ? 'On' : 'Off', false)}${tile('morning', 'white-balance-sunny', nm(pick.morning, 'Good Morning'), '', false)}${tile('night', 'weather-night', nm(pick.night, 'Good Night'), '', false)}</div><div class="bg4 more">${more}</div>`}</div><div class="pgd"><i class="${pg === 0 ? 'on' : ''}"></i><i class="${pg === 1 ? 'on' : ''}"></i></div>`;
+        if (root._swiping) return;
+        root.innerHTML = html;
+        const bgp = root.querySelector('.bgp');
+        if (bgp) { bgp.style.scrollBehavior = 'auto'; bgp.scrollLeft = pg * (bgp.clientWidth || 0); }
       };
       const call = (domain, service, data, target) => {
         const h = hassOf(); if (!h || !h.callService) return;
@@ -12935,8 +12989,12 @@ function hvOpenButtonsPage() {
         call(d, svc, {}, { entity_id: id });
       };
       root.addEventListener('click', e => {
+        if (root && root._didSwipe) { root._didSwipe = false; return; }
+        const dot = e.target.closest && e.target.closest('.pgd i');
+        if (dot) { const all = [...root.querySelectorAll('.pgd i')]; go(Math.max(0, all.indexOf(dot)), true); return; }
         const t = e.target.closest && e.target.closest('[data-k]'); if (!t) return;
         const k = t.getAttribute('data-k'), h = hassOf(), pick = hvBtnsPick(h);
+        if (k === 'ent') { const id = t.getAttribute('data-id'); if (id) toggle(id); return; }
         if (k === 'up' || k === 'down') {
           e.stopPropagation();
           const cl = h && h.states && h.states[pick.climate]; if (!cl) return;
@@ -12952,10 +13010,41 @@ function hvOpenButtonsPage() {
         if (k === 'night' && pick.night) { call(pick.night.split('.')[0], 'turn_on', {}, { entity_id: pick.night }); return; }
         if (k === 'music') { if (pick.media) toggle(pick.media); return; }
       });
+      const bgpOf = () => root && root.querySelector('.bgp');
+      const curPg = () => { const b = bgpOf(); return b ? Math.round((b.scrollLeft || 0) / Math.max(1, b.clientWidth)) : (root && root._pg) || 0; };
+      const syncDots = pg => { if (!root) return; root.querySelectorAll('.pgd i').forEach((el, i) => el.classList.toggle('on', i === pg)); };
+      const go = (pg, smooth) => {
+        const b = bgpOf(); if (!root || !b) return;
+        const n = Math.max(0, Math.min(1, pg | 0));
+        root._pg = n;
+        b.style.scrollBehavior = smooth ? 'smooth' : 'auto';
+        b.scrollLeft = n * b.clientWidth;
+        syncDots(n);
+      };
       paint(); iv = setInterval(paint, 1000);
       let sw = null;
-      bd.addEventListener('touchstart', e => { if (e.touches.length !== 1) return; const t = e.touches[0]; sw = { x: t.clientX, y: t.clientY, t: Date.now() }; }, { passive: true });
-      bd.addEventListener('touchend', e => { if (!sw) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, ok = Math.abs(dx) > 70 && Math.abs(dy) < Math.abs(dx) * 0.6 && Date.now() - sw.t < 900; sw = null; if (ok && dx > 0) close(); }, { passive: true });
+      const onStart = (x, y) => { sw = { x, y, t: Date.now(), pg: curPg() }; if (root) root._swiping = true; };
+      const onEnd = (x, y) => {
+        if (!sw) return;
+        const dx = x - sw.x, dy = y - sw.y, from = sw.pg, ok = Math.abs(dx) > 70 && Math.abs(dy) < Math.abs(dx) * 0.6 && Date.now() - sw.t < 900;
+        sw = null; if (root) root._swiping = false;
+        if (!ok) { go(curPg(), false); return; }
+        if (root) { root._didSwipe = true; setTimeout(() => { if (root) root._didSwipe = false; }, 350); }
+        if (dx > 0 && from <= 0) close();
+        else if (dx > 0) go(from - 1, false);
+        else go(from + 1, false);
+      };
+      bd.addEventListener('touchstart', e => { if (e.touches.length !== 1) return; const t = e.touches[0]; onStart(t.clientX, t.clientY); }, { passive: true });
+      bd.addEventListener('touchend', e => { if (!sw) return; const t = e.changedTouches[0]; onEnd(t.clientX, t.clientY); }, { passive: true });
+      bd.addEventListener('pointerdown', e => {
+        if (e.isPrimary === false || (e.pointerType === 'touch' && sw)) return;
+        if (e.button != null && e.button > 0) return;
+        onStart(e.clientX, e.clientY);
+        try { if (e.currentTarget && e.pointerId != null) e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
+      }, { passive: true });
+      bd.addEventListener('pointerup', e => { if (!sw) return; onEnd(e.clientX, e.clientY); }, { passive: true });
+      bd.addEventListener('pointercancel', () => { sw = null; if (root) root._swiping = false; }, { passive: true });
+      root.addEventListener('scroll', () => { if (!root) return; const pg = curPg(); root._pg = pg; syncDots(pg); }, true);
       return {};
     }
   });
