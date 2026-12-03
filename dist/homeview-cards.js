@@ -7749,7 +7749,7 @@ const hvCookRecipe = r => ({ name: String(r.name), tags: (Array.isArray(r.tags) 
   time: r.time, servings: r.servings, image: r.image ? String(r.image) : '', ingredients: (Array.isArray(r.ingredients) ? r.ingredients : []).map(String),
   steps: (Array.isArray(r.steps) ? r.steps : []).map(s => typeof s === 'string' ? { text: s } : s && typeof s === 'object' ? { text: String(s.text || ''), items: (Array.isArray(s.items) ? s.items : []).map(String),
     timer: s.timer && Number(s.timer.minutes) > 0 ? { minutes: Number(s.timer.minutes), label: String(s.timer.label || '') } : Number(s.timer) > 0 ? { minutes: Number(s.timer), label: '' } : null } : null).filter(s => s && s.text),
-  web: r.web === true, url: r.url ? String(r.url) : '', source: r.source ? String(r.source) : '', desc: r.desc ? String(r.desc) : '', key: r.key ? String(r.key) : '' });
+  web: r.web === true, url: r.url ? String(r.url) : '', source: r.source ? String(r.source) : '', desc: r.desc ? String(r.desc) : '', key: r.key ? String(r.key) : '', imgv: Number(r.imgv) || 0 });
 // "1 hr 15 min", "45 minutes", 30 -> minutes
 const hvCookMin = v => { if (v == null || v === '' || typeof v === 'boolean') return null; if (typeof v === 'number') return v > 0 && isFinite(v) ? Math.round(v) : null; const s = String(v).toLowerCase(); let m = 0, f = false;
   const h = s.match(/(\d+(?:[.,]\d+)?)\s*(?:h|hr|hrs|hour|hours)\b/); if (h) { m += parseFloat(h[1].replace(',', '.')) * 60; f = true; }
@@ -7799,25 +7799,56 @@ const hvCookOpenedKey = r => { const u = hvCookHttpUrl(r && r.url); if (u) retur
 const hvCookOpenedGet = () => { const a = hvCookLsGet(HV_COOK_LS.opened, []); return Array.isArray(a) ? a.filter(r => r && typeof r === 'object' && r.name) : []; };
 const hvCookOpenedPush = r => { if (!r || !r.name) return false; const k = hvCookOpenedKey(r); if (!k) return false;
   const a = hvCookOpenedGet().filter(x => hvCookOpenedKey(x) !== k);
-  a.unshift(Object.assign({}, r, { image: r.image || r.imageHint || '', at: Date.now() }));
+  a.unshift(Object.assign({}, r, { image: r.image || '', at: Date.now() }));
   return hvCookLsSet(HV_COOK_LS.opened, a.slice(0, HV_COOK_OPENED_MAX)); };
 const hvCookAbsHttp = (u, base) => { if (!u) return ''; try { const x = new URL(String(u).trim(), base || undefined); return (x.protocol === 'http:' || x.protocol === 'https:') ? x.href : ''; } catch (e) { return ''; } };
 const hvCookMeta = (html, attr, key) => { const s = String(html || ''), re = /<meta\b[^>]*>/gi; let m;
   const has = new RegExp('(?:' + attr + ')\\s*=\\s*["\']' + key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '["\']', 'i');
   while ((m = re.exec(s))) { if (!has.test(m[0])) continue; const c = m[0].match(/content\s*=\s*["']([^"']*)["']/i); if (c) return c[1].replace(/&amp;/g, '&').trim(); } return ''; };
-const hvCookLdImage = html => { const out = [], re = /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/ig; let m;
+// image matching: a photo is used only when the page, file or listing it comes from names the same dish as the card
+const HV_COOK_SOFT = new Set('a an and as at by for from in into of on or the to with my our your mini easy quick simple best classic homemade home style perfect ultimate super basic traditional recipe recipes kid kids friendly delicious favorite favourite'.split(' '));
+const hvCookStem = w => { w = String(w || '').toLowerCase(); if (w.length > 3) { if (/ies$/.test(w)) return w.slice(0, -3) + 'y'; if (/(ch|sh|ss|x|o)es$/.test(w)) return w.slice(0, -2); if (/[^s]s$/.test(w)) return w.slice(0, -1); } return w; };
+const hvCookToks = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+// "Cheese Quesadillas with Salsa" -> the dish part "Cheese Quesadillas"
+const hvCookCutTitle = t => String(t || '').split(/\s+(?:with|in|on|over|and a|served)\s+|\s*[:(\-–—|,]\s+/i)[0].trim();
+const hvCookCore = t => { const all = hvCookToks(hvCookCutTitle(t)); const core = all.filter(w => w.length > 1 && !HV_COOK_SOFT.has(w)); return (core.length ? core : all).map(hvCookStem); };
+// strict: for a search result / file name. Every word of the dish (one may be missing in a long title), and always its last word.
+const hvCookStrictMatch = (text, title) => { const core = hvCookCore(title); if (!core.length) return false; const have = new Set(hvCookToks(text).map(hvCookStem));
+  if (!have.has(core[core.length - 1])) return false; const miss = core.slice(0, -1).filter(w => !have.has(w)).length; return miss <= (core.length >= 5 ? 1 : 0); };
+// page: the recipe page's own title, a little looser (its title can be shorter or longer than the card's)
+const hvCookPageMatch = (text, title) => { const core = hvCookCore(title); if (!core.length) return false; const have = new Set(hvCookToks(text).map(hvCookStem));
+  if (!have.has(core[core.length - 1])) return false; const n = core.length, hit = core.filter(w => have.has(w)).length; return hit >= (n <= 2 ? n : n === 3 ? 2 : Math.ceil(n * 0.75)); };
+const hvCookLdRecipes = html => { const out = [], re = /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/ig; let m;
   const typOf = n => (Array.isArray(n && n['@type']) ? n['@type'] : n && n['@type'] ? [n['@type']] : []).map(t => String(t).split('/').pop().toLowerCase());
-  const take = im => { if (!im) return; if (Array.isArray(im)) { im.forEach(take); return; } const u = typeof im === 'string' ? im : (im && (im.url || im.contentUrl)); if (u) out.push(String(u)); };
-  const walk = n => { if (!n) return; if (Array.isArray(n)) { n.forEach(walk); return; } if (typeof n !== 'object') return; if (typOf(n).includes('recipe') && n.image) take(n.image); if (n['@graph']) walk(n['@graph']); };
-  while ((m = re.exec(String(html || '')))) { try { walk(JSON.parse(m[1].replace(/^\s*<!--|-->\s*$/g, '').trim())); } catch (e) {} }
+  const take = (im, a) => { if (!im) return; if (Array.isArray(im)) { im.forEach(x => take(x, a)); return; } const u = typeof im === 'string' ? im : (im && (im.url || im.contentUrl)); if (u) a.push(String(u)); };
+  const walk = (n, d) => { if (!n || d > 6) return; if (Array.isArray(n)) { n.forEach(x => walk(x, d + 1)); return; } if (typeof n !== 'object') return;
+    if (typOf(n).includes('recipe')) { const images = []; take(n.image, images); out.push({ name: String(n.name || n.headline || ''), images }); }
+    for (const k of ['@graph', 'mainEntity', 'mainEntityOfPage', 'itemListElement', 'item']) if (n[k] && typeof n[k] === 'object') walk(n[k], d + 1); };
+  while ((m = re.exec(String(html || '')))) { try { walk(JSON.parse(m[1].replace(/^\s*<!--|-->\s*$/g, '').trim()), 0); } catch (e) {} }
   return out; };
+const hvCookLdImage = html => { const o = []; hvCookLdRecipes(html).forEach(r => r.images.forEach(u => o.push(u))); return o; };
 const HV_COOK_IMG_MIN = 300;
 const hvCookImgBadUrl = u => /favicon|apple-touch|mstile|android-chrome|logo|avatar|sprite|tileimage|\/icons?\/|\bicon[-_.]/i.test(String(u || ''));
-const hvCookParsePageImages = (html, pageUrl) => {
-  const raw = hvCookLdImage(html).concat([hvCookMeta(html, 'property', 'og:image'), hvCookMeta(html, 'name', 'twitter:image'), hvCookMeta(html, 'name', 'twitter:image:src'), hvCookMeta(html, 'property', 'twitter:image')]);
+const hvCookHtmlText = h => String(h || '').replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
+const hvCookPageTexts = (html, pageUrl) => { const t = [], h = String(html || '');
+  for (const [a, k] of [['property', 'og:title'], ['name', 'twitter:title'], ['property', 'twitter:title']]) { const v = hvCookMeta(h, a, k); if (v) t.push(hvCookHtmlText(v)); }
+  const ti = h.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i); if (ti) t.push(hvCookHtmlText(ti[1])); const h1 = h.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i); if (h1) t.push(hvCookHtmlText(h1[1]));
+  if (!t.filter(Boolean).length) { try { const p = new URL(pageUrl).pathname.split('/').filter(Boolean).slice(-2).join(' ').replace(/\.[a-z0-9]{2,5}$/i, ''); if (p) t.push(decodeURIComponent(p)); } catch (e) {} }   // the address only when the page says nothing about itself (it comes from the same agent as the card)
+  return t.filter(Boolean); };
+// the photos on a recipe page (its Recipe JSON-LD image first, then og:image / twitter:image), only when the page is about this dish
+const hvCookParsePageImages = (html, pageUrl, title) => {
+  const recs = hvCookLdRecipes(html), metaRaw = [hvCookMeta(html, 'property', 'og:image'), hvCookMeta(html, 'name', 'twitter:image'), hvCookMeta(html, 'name', 'twitter:image:src'), hvCookMeta(html, 'property', 'twitter:image')];
+  let raw;
+  if (title) { const named = recs.filter(r => r.name && hvCookPageMatch(r.name, title)), texts = hvCookPageTexts(html, pageUrl);
+    if (named.length) raw = [].concat(...named.map(r => r.images)).concat(metaRaw);
+    else if (texts.some(t => hvCookPageMatch(t, title))) raw = [].concat(...recs.map(r => r.images)).concat(metaRaw);
+    else return []; }
+  else raw = [].concat(...recs.map(r => r.images)).concat(metaRaw);
   const out = [], seen = new Set();
   for (const c of raw) { const u = hvCookAbsHttp(c, pageUrl); if (!u || seen.has(u) || hvCookImgBadUrl(u)) continue; seen.add(u); out.push(u); }
   return out; };
+// a photo URL that Grok sent along: used only when the file name itself names the dish
+const hvCookHintOk = (hint, title) => { try { const f = decodeURIComponent(new URL(hint).pathname.split('/').filter(Boolean).pop() || '').replace(/\.[a-z0-9]{2,5}$/i, ''); return hvCookStrictMatch(f, title); } catch (e) { return false; } };
 const hvCookImgLoads = (url, ms) => new Promise(res => { const u = hvCookHttpUrl(url); if (!u || typeof Image === 'undefined') { res(false); return; }
   const im = new Image(); let done = false; const fin = ok => { if (done) return; done = true; clearTimeout(t); im.onload = im.onerror = null; res(!!ok); };
   const t = setTimeout(() => fin(false), Math.max(400, ms || 2500));
@@ -7866,16 +7897,10 @@ const hvCookMealDbSearch = async (q, ms) => {
   const meals = d && d.meals; if (!Array.isArray(meals)) return [];
   const out = []; for (const m of meals) { const u = hvCookHttpUrl(m && m.strMealThumb); if (u && !hvCookImgBadUrl(u)) out.push({ name: String((m && m.strMeal) || ''), url: u }); } return out; };
 const hvCookNormName = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-const hvCookTitleHasDish = (resultName, cardTitle) => {
-  const res = hvCookNormName(resultName), full = hvCookNormName(cardTitle), dish = hvCookDishWord(cardTitle);
-  if (!res) return false;
-  if (full && res.includes(full)) return true;
-  if (dish) { const re = new RegExp('(?:^| )' + dish.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + 's?(?: |$)'); if (re.test(res)) return true; }
-  return false; };
+const hvCookTitleHasDish = (resultName, cardTitle) => hvCookStrictMatch(resultName, cardTitle);
 const hvCookMealDbPick = (meals, title, used) => {
   const t = hvCookNormName(title);
-  const ok = (meals || []).filter(m => hvCookTitleHasDish(m.name, title));
-  const scored = ok.map(m => { const n = hvCookNormName(m.name); let sc = 0; if (n && t && n === t) sc = 5; else if (n && t && (n.includes(t) || t.includes(n))) sc = 3; else sc = 1; return { m, sc }; }).sort((a, b) => b.sc - a.sc);
+  const scored = (meals || []).filter(m => hvCookStrictMatch(m.name, title)).map(m => { const n = hvCookNormName(m.name); return { m, sc: n === t ? 5 : (n.includes(t) || t.includes(n)) ? 3 : 1 }; }).sort((a, b) => b.sc - a.sc);
   const out = []; for (const { m } of scored) { if (!used.has(hvCookImgKey(m.url))) out.push(m.url); } return out; };
 const hvCookWikiSummary = async (title, ms) => {
   const s = String(title || '').trim(); if (s.length < 2) return null;
@@ -7883,18 +7908,15 @@ const hvCookWikiSummary = async (title, ms) => {
   if (!d || d.type === 'disambiguation' || (d.type && String(d.type).indexOf('not_found') >= 0) || d.title == null && !d.thumbnail) return null;
   const u = (d.originalimage && d.originalimage.source) || (d.thumbnail && d.thumbnail.source) || '';
   const http = hvCookHttpUrl(u); return http && !hvCookImgBadUrl(http) ? { title: String(d.title || s), url: http } : null; };
-const hvCookCommonsSearch = async (q, ms) => {
+const hvCookCommonsSearch = async (q, ms, card) => {
   const s = String(q || '').trim(); if (s.length < 3) return [];
   const d = await hvCookFetchJson('https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=20&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=800&gsrsearch=' + encodeURIComponent(s + ' filetype:bitmap'), ms);
   const pages = d && d.query && d.query.pages; if (!pages) return [];
-  const bits = hvCookNormName(s).split(' ').filter(Boolean);
-  const skip = /inventor|portrait|footballer|given.?name|headshot|autograph/i;
-  const titleOk = fileTitle => { const n = hvCookNormName(String(fileTitle || '').replace(/^file:/i, ''));
-    return !!(bits.length && n && bits.every(w => (' ' + n + ' ').indexOf(' ' + w + ' ') >= 0 || (' ' + n + ' ').indexOf(' ' + w + 's ') >= 0)); };
+  const skip = /inventor|portrait|footballer|given.?name|headshot|autograph|logo|wrapper|packag|label|menu|map\b/i;
   const list = Object.keys(pages).map(k => pages[k]).sort((a, b) => (a.index || 99) - (b.index || 99));
   const out = [];
-  for (const p of list) { const title = String(p.title || ''), ii = (p.imageinfo && p.imageinfo[0]) || {};
-    if (!/^image\/(jpeg|png|webp)$/i.test(ii.mime || '') || skip.test(title) || !titleOk(title)) continue;
+  for (const p of list) { const title = String(p.title || '').replace(/^file:/i, ''), ii = (p.imageinfo && p.imageinfo[0]) || {};
+    if (!/^image\/(jpeg|png|webp)$/i.test(ii.mime || '') || skip.test(title) || !hvCookStrictMatch(title, card || s)) continue;
     const u = hvCookHttpUrl(ii.thumburl || ii.url);
     if (!u || hvCookImgBadUrl(u) || (ii.thumbwidth && ii.thumbwidth < HV_COOK_IMG_MIN) || (ii.thumbheight && ii.thumbheight < HV_COOK_IMG_MIN)) continue;
     out.push(u); }
@@ -7903,37 +7925,52 @@ const hvCookTryArts = async (cands, used, ms) => {
   for (const c of cands || []) { const u = hvCookHttpUrl(c); if (!u) continue; const k = hvCookImgKey(u); if (used.has(k)) continue;
     if (!(await hvCookImgLoads(u, Math.min(2500, ms)))) continue; if (used.has(k)) continue; used.add(k); return u; }
   return ''; };
+// a dish-name search (TheMealDB, Wikipedia, Commons), every result checked against the card's title. Nothing that fits: '' (the card shows its neutral art, never another dish)
 const hvCookFallbackImage = async (recipe, used, ms) => {
-  const title = String((recipe && (recipe.name || recipe.title)) || '').trim(), dish = hvCookDishWord(title), mods = hvCookDishMods(title), budget = Math.max(400, ms || 2500);
-  const wikiOk = async q => { const w = await hvCookWikiSummary(q, budget); if (!w || !hvCookTitleHasDish(w.title, title)) return ''; return hvCookTryArts([w.url], used, budget); };
-  if (title) { const u = await hvCookTryArts(hvCookMealDbPick(await hvCookMealDbSearch(title, budget), title, used), used, budget); if (u) return u; }
-  if (dish && hvCookNormName(dish) !== hvCookNormName(title)) { const u = await hvCookTryArts(hvCookMealDbPick(await hvCookMealDbSearch(dish, budget), title, used), used, budget); if (u) return u; }
-  if (title && hvCookNormName(title) !== hvCookNormName(dish)) { const u = await wikiOk(title); if (u) return u; }
-  if (dish) { for (let i = mods.length - 1; i >= 0; i--) { const u = await hvCookTryArts(await hvCookCommonsSearch(mods[i] + ' ' + dish, budget), used, budget); if (u) return u; }
-    const u = await wikiOk(dish); if (u) return u;
-    const c = await hvCookTryArts(await hvCookCommonsSearch(dish, budget), used, budget); if (c) return c; }
+  const title = String((recipe && (recipe.name || recipe.title)) || '').trim(), budget = Math.max(400, ms || 2500); if (!title || !hvCookCore(title).length) return '';
+  const cut = hvCookCutTitle(title), qs = [], seen = new Set(), addQ = q => { const k = hvCookNormName(q); if (k.length >= 3 && !seen.has(k)) { seen.add(k); qs.push(q); } };
+  addQ(title); addQ(cut); const toks = hvCookToks(cut).filter(w => !HV_COOK_SOFT.has(w)); if (toks.length > 1) toks.slice(-3).reverse().forEach(w => { if (w.length > 3) addQ(w); });
+  for (const q of qs) { const u = await hvCookTryArts(hvCookMealDbPick(await hvCookMealDbSearch(q, budget), title, used), used, budget); if (u) return u; }
+  const alt = [title]; if (hvCookNormName(cut) !== hvCookNormName(title)) alt.push(cut);
+  for (const q of alt) { const w = await hvCookWikiSummary(q, budget); if (w && hvCookStrictMatch(w.title, title)) { const u = await hvCookTryArts([w.url], used, budget); if (u) return u; } }
+  for (const q of alt.slice().reverse()) { const c = await hvCookTryArts(await hvCookCommonsSearch(q, budget, title), used, budget); if (c) return c; }
   return ''; };
 const hvCookResolveOne = async (recipe, hass, ms, used) => {
   const t0 = Date.now(), url = hvCookHttpUrl(recipe && recipe.url), left = () => Math.max(300, (ms || HV_COOK_PHOTO_MS) - (Date.now() - t0));
-  const hit = url && hvCookPhotoCache.get(url); if (hit) { if (hit.image && used) used.add(hvCookImgKey(hit.image)); return { live: hit.live, image: hit.image, noProxy: !!hit.noProxy }; }
-  let live = url ? null : true, image = '', noProxy = false;
+  const title = String((recipe && (recipe.name || recipe.title)) || '').trim(), ckey = url ? url + '|' + hvCookNormName(title) : '';   // the page AND the dish: two cards that share one page URL don't share a photo
+  const hit = ckey && hvCookPhotoCache.get(ckey); if (hit) { if (hit.image && used) used.add(hvCookImgKey(hit.image)); return { live: hit.live, image: hit.image, noProxy: !!hit.noProxy, src: hit.src }; }
+  let live = url ? null : true, image = '', noProxy = false, src = '';
   if (url) { const r = await hvCookFetchPage(url, hass, ms);
     if (r.noProxy && !r.status) { live = null; noProxy = true; }
-    else if (r.ok) { live = true; for (const cand of hvCookParsePageImages(r.text, url)) { if (await hvCookImgLoads(cand, Math.min(2500, left()))) { image = cand; break; } } }
+    else if (r.ok) { live = true; for (const cand of hvCookParsePageImages(r.text, url, title)) { if (await hvCookImgLoads(cand, Math.min(2500, left()))) { image = cand; src = 'page'; break; } } }
     else if (hvCookDeadStatus(r.status) || hvCookDnsFail(r)) live = false;
     else live = null; }
-  if (!image) { const hint = recipe && (recipe.imageHint || recipe.image); const hu = hvCookHttpUrl(hint); if (hu && await hvCookImgLoads(hu, Math.min(2500, left()))) image = hu; }
-  if (!image) image = await hvCookFallbackImage(recipe, used || new Set(), left()) || '';
+  if (!image) { const hu = hvCookHttpUrl(recipe && recipe.imageHint); if (hu && hvCookHintOk(hu, title) && await hvCookImgLoads(hu, Math.min(2500, left()))) { image = hu; src = 'hint'; } }
+  if (!image) { image = await hvCookFallbackImage(recipe, used || new Set(), left()) || ''; if (image) src = 'search'; }
   if (image && used) used.add(hvCookImgKey(image));
-  const out = { live, image, noProxy }; if (url) hvCookPhotoCache.set(url, out); return out; };
+  const out = { live, image, noProxy, src }; if (ckey) hvCookPhotoCache.set(ckey, out); return out; };
+const HV_COOK_IMGV = 2;   // saved / opened recipes without imgv 2 were stored before photos were checked against the dish: they are checked again
 const hvCookEnrich = (recipes, hass, onDone) => {
   const list = (recipes || []).slice(); if (!list.length) { onDone({ recipes: [], allDead: true, dropped: 0 }); return Promise.resolve(); }
   let settled = false; const t0 = Date.now(); const flags = list.map(() => ({ done: false, live: null, image: '' })); const used = new Set();
   const finish = () => { if (settled) return; settled = true; const kept = [];
-    list.forEach((r, i) => { const f = flags[i]; kept.push(Object.assign({}, r, { image: (f.done && f.image) ? f.image : '', sourceDead: !!(f.done && f.live === false) })); });
+    list.forEach((r, i) => { const f = flags[i]; kept.push(Object.assign({}, r, { image: (f.done && f.image) ? f.image : '', imgv: f.done ? HV_COOK_IMGV : 0, sourceDead: !!(f.done && f.live === false) })); });
     onDone({ recipes: kept, allDead: false, dropped: 0 }); };
   const to = setTimeout(finish, HV_COOK_PHOTO_MS);
   return Promise.all(list.map((r, i) => Promise.resolve(hvCookResolveOne(r, hass, Math.max(300, HV_COOK_PHOTO_MS - (Date.now() - t0)), used)).then(v => { if (!settled) flags[i] = { done: true, live: v.live, image: v.image || '' }; }, () => { if (!settled) flags[i] = { done: true, live: null, image: '' }; }))).then(() => { clearTimeout(to); finish(); }); };
+// Saved and recently opened recipes live in this browser's storage (localStorage). Those stored before the photo check get their photo checked again; a photo that fails is replaced (a fitting one, or none)
+let hvCookRepairBusy = false;
+const hvCookRepairStored = async (hass, onChange) => {
+  if (hvCookRepairBusy) return 0; hvCookRepairBusy = true; let changed = 0;
+  try { for (const lsk of [HV_COOK_LS.saved, HV_COOK_LS.opened]) {
+      const list0 = hvCookLsGet(lsk, []); if (!Array.isArray(list0)) continue;
+      const idOf = r => lsk === HV_COOK_LS.opened ? hvCookOpenedKey(r) : String(r && r.key || ''), todo = list0.filter(r => r && r.name && (Number(r.imgv) || 0) < HV_COOK_IMGV).slice(0, 40), used = new Set();
+      for (const r of todo) { const id = idOf(r); let v; try { v = await hvCookResolveOne({ name: r.name, url: r.url }, hass, 8000, used); } catch (e) { continue; }
+        const cur = hvCookLsGet(lsk, []); if (!Array.isArray(cur)) break; const at = cur.findIndex(x => x && idOf(x) === id); if (at < 0) continue;
+        const url = hvCookHttpUrl(r.url), transient = !!url && v.live === null && !v.image;   // the page couldn't be read now: the old photo goes, the check runs again next time
+        const next = Object.assign({}, cur[at], { image: v.image || '', imgv: transient ? (Number(cur[at].imgv) || 0) : HV_COOK_IMGV });
+        if ((cur[at].image || '') !== next.image || cur[at].imgv !== next.imgv) { if ((cur[at].image || '') !== next.image) changed++; cur[at] = next; hvCookLsSet(lsk, cur); } } }
+  } catch (e) {} hvCookRepairBusy = false; if (changed && typeof onChange === 'function') { try { onChange(changed); } catch (e) {} } return changed; };
 // words that don't help to find a saved recipe ("under 30 minutes", "quick ... for dinner")
 const HV_COOK_STOP = new Set('a an the for with without under over in of and or to on my me some any something what whats is are can i we recipe recipes ideas idea meal meals min mins minute minutes hour hours quick easy fast simple best good'.split(' '));
 const hvCookMatches = (recipes, q) => { const toks = String(q || '').toLowerCase().split(/[^a-z0-9àâçéèêëîïôûùüÿñæœ]+/).filter(t => t && !/^\d+$/.test(t) && !HV_COOK_STOP.has(t)); if (!toks.length) return [];
@@ -8562,6 +8599,7 @@ ${cfg.voice ? voiceHtml() : ''}</div>`; }
       root.addEventListener('touchend', e => { if (!sx0) return; const t = e.changedTouches[0], dx = t.clientX - sx0.x, dy = t.clientY - sx0.y; sx0 = null; if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) root.querySelector(dx < 0 ? '[data-a=next]' : '[data-a=back]').click(); }, { passive: true });
       paint(); awake(true); iv = setInterval(tick, 250); addEventListener('keydown', onKey, true);
       // the Assist agents (a read, no service call): the default one named on the pill
+      hvCookRepairStored(H(), () => { if (!root) return; paint(); if (st.view === 'list' || st.view === 'search') sxPaint(); });
       Promise.resolve().then(() => H().callWS({ type: 'assist_pipeline/pipeline/list' })).then(r => { sx.pipes = r && Array.isArray(r.pipelines) ? r : false; if (root && (st.view === 'list' || st.view === 'search')) sxPaint(); }, () => { sx.pipes = false; });
       return { set hass(h) { const n = getCfg(); if (JSON.stringify(n) !== JSON.stringify(cfg)) { cfg = n; if (st.r >= cfg.recipes.length) { st.r = 0; st.view = 'list'; } paint(); } } }; } });
   return s; }
