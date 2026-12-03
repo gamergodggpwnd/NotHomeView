@@ -11975,7 +11975,7 @@ function mhIcon(s, name) { const a = s.attributes || {}, d = s.entity_id.split('
   if (d === 'vacuum') return 'mdi:robot-vacuum';
   if (d === 'switch' || d === 'input_boolean') return /dryer/.test(n) ? 'mdi:tumble-dryer' : /washer/.test(n) ? 'mdi:washing-machine' : /siren/.test(n) ? 'mdi:alarm-light' : /ps5|playstation/.test(n) ? 'mdi:gamepad-variant' : /motion/.test(n) ? 'mdi:motion-sensor' : /fan/.test(n) ? 'mdi:fan' : 'mdi:power-plug';
   return 'mdi:devices'; }
-const MH_CSS = `:host{display:block;-webkit-tap-highlight-color:transparent} :host([hv-arr]){position:relative}
+const MH_CSS = `svg.hv-ico{width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);display:block;fill:currentColor;flex:none}:host{display:block;-webkit-tap-highlight-color:transparent} :host([hv-arr]){position:relative}
 .w{font-family:${FONT};color:#fff;padding:6px 4px 40px;position:relative;-webkit-user-select:none;user-select:none}
 .back{display:inline-flex;align-items:center;gap:2px;font-size:15px;color:#d4c9ff;cursor:pointer;background:none;border:0;padding:4px 0;font-family:inherit}
 .back ha-icon{--mdc-icon-size:20px}
@@ -11995,13 +11995,13 @@ h1{margin:0;font-size:44px;font-weight:700;letter-spacing:-.5px;line-height:1.15
 .cam>*{display:block;position:absolute;inset:0;width:100%;height:100%}
 .scenes{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));grid-auto-flow:dense;gap:10px}
 .sc{border-radius:16px;height:58px;display:flex;align-items:center;gap:10px;padding:0 14px;font-size:15px;font-weight:600;cursor:pointer;min-width:0}
-.sc .i{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.16);flex:none}.sc .i ha-icon{--mdc-icon-size:19px}
+.sc .i{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.16);flex:none}.sc .i ha-icon,.sc .i svg.hv-ico{--mdc-icon-size:19px}
 .sc span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .devs{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));grid-auto-rows:64px;grid-auto-flow:dense;gap:10px}
 .dv.r2{flex-direction:column;align-items:flex-start;justify-content:space-between;padding:12px 14px}.dv.r2 .t{flex:none}.dv.r2 .tp{position:absolute;right:14px;top:12px;font-size:28px}
 :host([hv-arr]) .dv.hid{opacity:.35}:host([hv-arr]) .dv,:host([hv-arr]) .sc{pointer-events:none}
 .dv{position:relative;border-radius:16px;height:100%;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 12px;min-width:0;cursor:pointer;touch-action:manipulation}
-.dv .i{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14);flex:none}.dv .i ha-icon{--mdc-icon-size:21px}
+.dv .i{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14);flex:none}.dv .i ha-icon,.dv .i svg.hv-ico{--mdc-icon-size:21px}
 .dv.on .i{background:#fff;color:#e8a92c}.dv.on.climate .i{color:#ff9f0a}
 .dv .t{min-width:0;flex:1}.dv .n{font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dv .s{font-size:13px;color:rgba(255,255,255,.66);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dv.on .s{color:rgba(255,255,255,.85)}.dv.un{opacity:.55}.dv.un .s{color:#ffb4a6}
@@ -12038,6 +12038,7 @@ const MH_POP_CSS = `.mhov{position:fixed;inset:0;z-index:7;font-family:${FONT};c
    (the most recently run one in purple), then the rooms as before. Default layout = as before. */
 const MH_DAY_BG = 'radial-gradient(900px 640px at 12% 8%,#dccdf8 0,transparent 62%),radial-gradient(800px 700px at 96% 18%,#ffe3c4 0,transparent 60%),radial-gradient(1000px 700px at 38% 105%,#c3deff 0,transparent 60%),radial-gradient(640px 520px at 100% 100%,#f7c9df 0,transparent 60%),#e8e2f6';
 const MH_V2_CSS = `
+svg.hv-ico{width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);display:block;fill:currentColor;flex:none}
 .w.v2{--t1:#fff;--t2:rgba(255,255,255,.66);--tb:linear-gradient(150deg,rgba(255,255,255,.15) 0%,rgba(255,255,255,.07) 100%);--tbd:1px solid rgba(255,255,255,.25);--abg:rgba(196,182,255,.46);--afg:#fff;padding:24px 40px 40px;container-type:inline-size}
 :host([hv-day]) .w.v2{--t1:#3c3c43;--t2:rgba(60,60,67,.6);--tb:#fff;--tbd:0 solid transparent;--abg:#cdc6ef;--afg:#3f3399;color:#3c3c43}
 .v2h{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}.v2h h1{font-size:36px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
@@ -12067,7 +12068,7 @@ const MH_V2_CSS = `
 .cov .cn{left:14px;bottom:12px;right:60px;text-shadow:0 1px 6px rgba(0,0,0,.4)}.cov .cn b{display:block;font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cov .cn span{display:block;font-size:12px;font-weight:600;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v2sc{display:flex;flex-direction:column;gap:12px}
 .w.v2 .v2sc .sc{height:118px;border-radius:26px;padding:16px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:0;background:var(--tb);border:var(--tbd);box-sizing:border-box;color:var(--t1);box-shadow:none;position:relative}
-.w.v2 .v2sc .sc ha-icon{--mdc-icon-size:24px}.w.v2 .v2sc .sc b{font-size:17px;font-weight:700;white-space:normal;line-height:1.2}
+.w.v2 .v2sc .sc ha-icon,.w.v2 .v2sc .sc svg.hv-ico{--mdc-icon-size:24px}.w.v2 .v2sc .sc b{font-size:17px;font-weight:700;white-space:normal;line-height:1.2}
 .w.v2 .v2sc .sc.act,.w.v2 .v2sc .sc.on{background:var(--abg) !important;color:var(--afg)}
 .w.v2 .v2rooms{display:flex;flex-direction:column;gap:20px}.w.v2 .v2rooms .sec h2{margin:0 0 14px}.w.v2 .sec h2 small{color:var(--t2)}
 .w.v2 .cam .eye,.w.v2 .sc .eye{display:none;position:absolute;top:-6px;left:-6px;z-index:4;width:24px;height:24px;border-radius:50%;background:#ff453a;color:#fff;place-items:center}.w.v2.hiding .cam .eye,.w.v2.hiding .sc .eye{display:grid}
@@ -12227,12 +12228,12 @@ class HVMyHomeCard extends HTMLElement {
         return `<div class="sec" data-sec="cameras"><h2>Cameras<ha-icon icon="mdi:chevron-right"></ha-icon></h2><div class="cams">${cv.map((id, k) => `<div class="cam${this._size('cam:' + id, k ? '2x3' : '2x6') === '2x3' ? ' s' : ''}${M.hidE.has(id) ? ' hid' : ''}" data-cam="${esc(id)}">${eye(id)}</div>`).join('')}</div></div>`; }
       if (s.scenes) { const sv = s.scenes.filter(x => shown(x.entity)); if (!sv.length) return '';
         return `<div class="sec" data-sec="scenes"><h2>Scenes<ha-icon icon="mdi:chevron-right"></ha-icon></h2><div class="scenes">${sv.map(x => { const st = h.states[x.entity];
-        const z = HV_RZ[this._size(x.entity, '2x3')]; return `<div class="sc g${M.hidE.has(x.entity) ? ' hid' : ''}" data-scene="${esc(x.entity)}" style="grid-column:span ${z[0]}">${eye(x.entity)}<span class="i"><ha-icon icon="${esc(hvMdiLine(x.icon || st.attributes.icon || 'mdi:palette'))}"></ha-icon></span><span>${esc(x.name || st.attributes.friendly_name || x.entity)}</span></div>`; }).join('')}</div></div>`; }
+        const z = HV_RZ[this._size(x.entity, '2x3')]; return `<div class="sc g${M.hidE.has(x.entity) ? ' hid' : ''}" data-scene="${esc(x.entity)}" style="grid-column:span ${z[0]}">${eye(x.entity)}<span class="i">${hvIconHtml(x.icon || st.attributes.icon || 'mdi:palette')}</span><span>${esc(x.name || st.attributes.friendly_name || x.entity)}</span></div>`; }).join('')}</div></div>`; }
       const vis = s.items.filter(i => this._hiding || this._arr || !M.hidE.has(i.id)); if (!vis.length) return '';
       const on = vis.filter(i => this._state(i).on).length;
       return `<div class="sec" data-sec="${esc(s.key)}"><h2>${esc(s.name)}<ha-icon icon="mdi:chevron-right"></ha-icon>${on ? `<small>${on} on</small>` : ''}</h2><div class="devs">${vis.map(i => { const st = this._state(i), un = MH_UNAV.includes(i.s.state);
         const z = HV_RZ[this._size(i.id, i.d === 'climate' && !un ? '2x6' : '2x3')];
-        return `<div class="dv g ${i.d}${st.on ? ' on' : ''}${un ? ' un' : ''}${z[0] > 1 ? ' wide' : ''}${z[1] > 1 ? ' r2' : ''}${M.hidE.has(i.id) ? ' hid' : ''}" data-e="${esc(i.id)}" style="grid-column:span ${z[0]};grid-row:span ${z[1]}"><span class="eye"><ha-icon icon="mdi:${M.hidE.has(i.id) ? 'plus' : 'minus'}"></ha-icon></span><span class="i"><ha-icon icon="${esc(hvMdiLine(mhIcon(i.s, i.name)))}"></ha-icon></span><div class="t"><div class="n">${esc(i.name)}</div><div class="s">${esc(st.t)}</div></div>${st.tp != null && !un ? `<span class="tp">${esc(st.tp)}°</span>` : ''}</div>`; }).join('')}</div></div>`; };
+        return `<div class="dv g ${i.d}${st.on ? ' on' : ''}${un ? ' un' : ''}${z[0] > 1 ? ' wide' : ''}${z[1] > 1 ? ' r2' : ''}${M.hidE.has(i.id) ? ' hid' : ''}" data-e="${esc(i.id)}" style="grid-column:span ${z[0]};grid-row:span ${z[1]}"><span class="eye"><ha-icon icon="mdi:${M.hidE.has(i.id) ? 'plus' : 'minus'}"></ha-icon></span><span class="i">${hvIconHtml(mhIcon(i.s, i.name))}</span><div class="t"><div class="n">${esc(i.name)}</div><div class="s">${esc(st.t)}</div></div>${st.tp != null && !un ? `<span class="tp">${esc(st.tp)}°</span>` : ''}</div>`; }).join('')}</div></div>`; };
     const v2 = c.layout === 'v2'; w.classList.toggle('v2', v2);
     if (v2) w.innerHTML = this._v2Html(M, secHtml, shown, eye) + '<div class="donebar g"><span>Tap tiles to hide or show them</span><button class="btn" data-a="hcancel">Cancel</button><button class="btn p" data-a="hdone">Done</button></div>';
     else w.innerHTML = `${c.show_back !== false && !inSheet ? `<button class="back" data-a="back"><ha-icon icon="mdi:chevron-left"></ha-icon>${esc(c.back_label || 'Home Screen')}</button>` : ''}
@@ -12283,7 +12284,7 @@ ${M.gar.length ? tile('garage', hvMdiLine('mdi:garage-variant'), '#e3efff', '#0a
     const cams = cv.length ? `<div class="v2cams"><h2>Cameras<ha-icon icon="mdi:chevron-right"></ha-icon></h2><div class="v2g">${cv.map(id => { const s = S[id], off = !s || MH_UNAV.includes(s.state);
       return `<div class="cam v16${M.hidE.has(id) ? ' hid' : ''}" data-cam="${esc(id)}"><div class="cov"><span class="lv${off ? ' off' : ''}">${off ? 'OFFLINE' : 'LIVE'}</span><button class="fs" type="button" data-a="camfs" data-id="${esc(id)}" aria-label="Full screen">${MH_FS_SVG}</button><div class="cn"><b>${esc((s && s.attributes.friendly_name) || id)}</b><span>${esc(typeof hvCamStatus === 'function' ? hvCamStatus(h, { entity: id }, s) : '')}</span></div></div>${eye(id)}</div>`; }).join('')}</div></div>` : '';
     const scenes = sv.length ? `<div class="v2scwrap"><h2>Scenes<ha-icon icon="mdi:chevron-right"></ha-icon></h2><div class="v2sc">${sv.map(x => { const s = S[x.entity];
-      return `<div class="sc${last && last.x === x ? ' act' : ''}${M.hidE.has(x.entity) ? ' hid' : ''}" data-scene="${esc(x.entity)}" role="button" tabindex="0">${eye(x.entity)}<ha-icon icon="${esc(hvMdiLine(x.icon || s.attributes.icon || 'mdi:palette'))}"></ha-icon><b>${esc(x.name || s.attributes.friendly_name || x.entity)}</b></div>`; }).join('')}</div></div>` : '';
+      return `<div class="sc${last && last.x === x ? ' act' : ''}${M.hidE.has(x.entity) ? ' hid' : ''}" data-scene="${esc(x.entity)}" role="button" tabindex="0">${eye(x.entity)}${hvIconHtml(x.icon || s.attributes.icon || 'mdi:palette')}<b>${esc(x.name || s.attributes.friendly_name || x.entity)}</b></div>`; }).join('')}</div></div>` : '';
     const rooms = `<div class="v2rooms">${M.secs.filter(s => s.items).map(secHtml).join('')}</div>`;
     return `<div class="v2h"><div><h1>${esc(c.title || 'My Home')}</h1>${c.show_clock !== false ? `<div class="v2s"><span class="tm">${esc([wd, tm].filter(Boolean).join(' '))}</span>${out ? ' · ' + esc(out) : ''}</div>` : ''}</div>
 <div class="v2b">${c.show_menu !== false ? '<button class="more" data-a="menu" aria-label="More"><ha-icon icon="mdi:dots-horizontal"></ha-icon></button>' : ''}${c.show_back !== false && !inSheet ? '<button data-a="back" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button>' : ''}</div></div>
@@ -12505,7 +12506,13 @@ const hvMhArr = { card: null, ctl: new Map(), timer: null, drag: null, rs: null,
 /* Home Screen swipe page: pairs come from the dashboard config (any Home hub card with swipe_page), so it also works when the
    page was opened directly. Touch only (iPad / phones); the edge hint can be tapped with a mouse. */
 
-/* Prefer MDI outline (line) icons when the set has one, so My Home / buttons match Bill's line style. */
+/* Prefer MDI outline (line) icons when the set has one, so My Home / buttons match Bill's line style.
+   MDI 7.4.47 (the set HA ships) has no weather-night-outline or other line-style moon, so we inline a custom outline crescent. */
+const HV_WEATHER_NIGHT_OUTLINE = 'M3.864 16.573A8.050 8.050 0 1 0 12.564 5.225A7.150 7.150 0 0 1 3.864 16.573ZM9.518 19.442A6.500 6.500 0 0 0 16.802 9.940A8.700 8.700 0 0 1 9.518 19.442ZM13.500 1.300L14.504 3.846L17.050 4.850L14.504 5.854L13.500 8.400L12.496 5.854L9.950 4.850L12.496 3.846ZM12.948 4.298L11.547 4.850L12.948 5.402L13.500 6.802L14.052 5.402L15.453 4.850L14.052 4.298L13.500 2.897ZM18.450 9.400L19.058 10.942L20.600 11.550L19.058 12.158L18.450 13.700L17.842 12.158L16.300 11.550L17.842 10.942ZM18.116 11.216L17.267 11.550L18.116 11.884L18.450 12.733L18.784 11.884L19.633 11.550L18.784 11.216L18.450 10.367Z';
+const HV_MDI_CUSTOM = { 'weather-night-outline': HV_WEATHER_NIGHT_OUTLINE };
+if (typeof window !== 'undefined') {
+  window.MDI_PATHS = Object.assign(window.MDI_PATHS || {}, HV_MDI_CUSTOM);
+}
 function hvMdiLine(icon) {
   const raw = String(icon || '').replace(/^mdi:/, '');
   if (!raw) return 'mdi:circle-outline';
@@ -12517,24 +12524,33 @@ function hvMdiLine(icon) {
     lock: 'lock-outline', 'lock-open': 'lock-open-outline', cog: 'cog-outline',
     sofa: 'sofa-outline', 'movie-open': 'movie-open-outline', movie: 'movie-open-outline',
     'bed-king': 'bed-king-outline', bed: 'bed-outline', car: 'car-outline', palette: 'palette-outline',
-    'gamepad-variant': 'gamepad-variant-outline', lamp: 'lamp-outline', lamps: 'lamps-outline'
+    'gamepad-variant': 'gamepad-variant-outline', lamp: 'lamp-outline', lamps: 'lamps-outline',
+    'weather-night': 'weather-night-outline'
   };
   if (map[raw]) return 'mdi:' + map[raw];
   return 'mdi:' + raw; // fire, garage, thermometer, thermostat, television, speaker, weather, fan have no -outline in MDI
+}
+function hvIconHtml(icon) {
+  const name = hvMdiLine(icon);
+  const raw = String(name || '').replace(/^mdi:/, '');
+  const d = HV_MDI_CUSTOM[raw];
+  if (d) return '<svg class="hv-ico" viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" fill-rule="evenodd" aria-hidden="true" data-icon="' + esc(name) + '"><path d="' + d + '"></path></svg>';
+  return '<ha-icon icon="' + esc(name) + '"></ha-icon>';
 }
 /* Buttons + clock page (Security style, mockup 11). Swipe-right from the Home Screen
    opens this sheet instead of the old glass-button dashboard page. One page, Light/Dark
    follows the dashboard theme. Button taps go through hass.callService. */
 const HV_BTNS_CSS = `
+svg.hv-ico{width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);display:block;fill:currentColor;flex:none}
 .bp{position:absolute;inset:0;background:#ededf0;color:#3c3c43;font-family:${FONT};--tile:#fff;--ink:#3c3c43;--ink2:rgba(60,60,67,.62);--act-bg:#cdc6ef;--act-fg:#3f3399;--btn:#f0f0f4}
 .bp.dk{background:#000;--tile:#1c1c1e;--ink:#f5f5f7;--ink2:rgba(235,235,245,.62);--act-bg:#4a4290;--act-fg:#fff;--btn:#2c2c2e;color:#f5f5f7}
 .bg4{position:absolute;left:16px;right:16px;top:58px;bottom:56px;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);gap:14px}
 .bt{background:var(--tile);border-radius:26px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 20px rgba(30,30,60,.07);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:4px;padding:12px;min-width:0;min-height:0;overflow:hidden;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent;border:0;color:inherit;font:inherit}
 .bp.dk .bt{box-shadow:none}
-.bt ha-icon,.bt .g{width:54px;height:54px;margin-bottom:8px;--mdc-icon-size:54px;color:var(--ink)}
+.bt ha-icon,.bt svg.hv-ico,.bt .g{width:54px;height:54px;margin-bottom:8px;--mdc-icon-size:54px;color:var(--ink)}
 .bt b{font-size:22px;line-height:26px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
 .bt span.s{font-size:16px;line-height:20px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.bt.act{background:var(--act-bg);color:var(--act-fg)}.bt.act ha-icon,.bt.act .g{color:var(--act-fg)}.bt.act span.s{color:var(--act-fg);opacity:.8}
+.bt.act{background:var(--act-bg);color:var(--act-fg)}.bt.act ha-icon,.bt.act svg.hv-ico,.bt.act .g{color:var(--act-fg)}.bt.act span.s{color:var(--act-fg);opacity:.8}
 .bt.big{border-radius:34.32px;grid-column:1/span 2;grid-row:1/span 2;align-items:stretch;justify-content:flex-start;text-align:left;padding:24px 28px;cursor:default}
 .th-top{display:flex;justify-content:space-between;align-items:center}
 .pill{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:16px;background:var(--act-bg);color:var(--act-fg);font-size:16px;font-weight:700}
@@ -12555,7 +12571,7 @@ const HV_BTNS_CSS = `
 @media (max-aspect-ratio: 4/5){
   .bg4{top:62px;bottom:62px;left:14px;right:14px;grid-template-columns:1fr 1fr;grid-template-rows:196px repeat(4,1fr);gap:12px}
   .bt.big{grid-column:1/span 2;grid-row:1;flex-direction:row;padding:16px 20px;gap:10px;align-items:stretch}
-  .bt ha-icon,.bt .g{width:38px;height:38px;margin-bottom:4px;--mdc-icon-size:38px}
+  .bt ha-icon,.bt svg.hv-ico,.bt .g{width:38px;height:38px;margin-bottom:4px;--mdc-icon-size:38px}
   .bt b{font-size:19px;line-height:23px}.bt span.s{font-size:15px;line-height:19px}
   .th-num{font-size:92px;justify-content:flex-start;flex:none}.th-num sup{font-size:48px;margin-top:14px}
   .th-l{display:flex;flex-direction:column;flex:1;min-width:0}
@@ -12620,7 +12636,7 @@ function hvOpenButtonsPage() {
       window.__hvButtonsOpen = true;
       const sty = document.createElement('style'); sty.textContent = HV_BTNS_CSS; bd.appendChild(sty);
       root = document.createElement('div'); root.className = dark ? 'bp dk' : 'bp'; bd.appendChild(root);
-      const ico = n => `<ha-icon icon="${hvMdiLine('mdi:'+n)}"></ha-icon>`;
+      const ico = n => hvIconHtml('mdi:'+n);
       const paint = () => {
         if (!root || closed) return;
         const dayNow = themeOf() === 'day';
