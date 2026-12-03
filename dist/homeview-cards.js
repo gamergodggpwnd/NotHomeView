@@ -5554,7 +5554,7 @@ const hvHaRoot = () => document.querySelector('home-assistant');
 
 /* 1.32.0: touches inside Home Assistant's dialogs (card editor, more-info, browser_mod popups) and the card editor preview never start a
    Home Screen / Page Grid gesture (pull-down screensaver, swipe back, edge sidebar, pull-to-refresh block): those dialogs scroll on their own. */
-const HV_UI_RX = /^(HA-DIALOG|HA-MD-DIALOG|HA-WA-DIALOG|HA-ADAPTIVE-DIALOG|HA-BOTTOM-SHEET|WA-DIALOG|WA-DRAWER|DIALOG|HA-MORE-INFO-DIALOG|BROWSER-MOD-POPUP|HUI-CARD-PREVIEW|HUI-CARD-ELEMENT-EDITOR|HUI-DIALOG-[A-Z-]+|[A-Z-]+-CARD-EDITOR|HOMEVIEW-CALENDAR-APP)$/;
+const HV_UI_RX = /^(HA-DIALOG|HA-MD-DIALOG|HA-WA-DIALOG|HA-ADAPTIVE-DIALOG|HA-BOTTOM-SHEET|WA-DIALOG|WA-DRAWER|DIALOG|HA-MORE-INFO-DIALOG|BROWSER-MOD-POPUP|HUI-CARD-PREVIEW|HUI-CARD-ELEMENT-EDITOR|HUI-DIALOG-[A-Z-]+|[A-Z-]+-CARD-EDITOR|HOMEVIEW-CALENDAR-APP|HV-ACTBAR)$/;
 const HV_ED_RX = /^(HUI-DIALOG-[A-Z-]+|HUI-CARD-PREVIEW|HUI-CARD-ELEMENT-EDITOR|HUI-SECTION-EDITOR|[A-Z-]+-CARD-EDITOR)$/;
 const hvPathHas = (e, rx) => { try { for (const n of (e.composedPath ? e.composedPath() : [])) if (n && n.tagName && rx.test(n.tagName)) return true; } catch (x) {} return false; };
 const hvInUi = e => hvPathHas(e, HV_UI_RX);
@@ -5963,23 +5963,51 @@ function hvG4CalIds(c, S) {
   const one = c && c.calendar_entity; if (one) return [one];
   return Object.keys(S || {}).filter(k => k.startsWith('calendar.'));
 }
-function hvG4Music(c, S) {
+// ---- Game integrations (PlayStation Network / Xbox): found read-only from hass (entity registry platform, else the integrations' entity names).
+// None installed = no game UI anywhere (no game bar, no Music | Game switcher, no game screen).
+const HV_GAME_ACTIVE = ['playing', 'on', 'paused', 'buffering'], HV_GAME_HOME = /^(home|xbox home|dashboard|playstation home|ps home)$/i;
+function hvGame(h) {
+  const S = (h && h.states) || {}, E = (h && h.entities) || {}, ids = Object.keys(S), plat = id => { const e = E[id]; return String((e && (e.platform || e.pl)) || '').toLowerCase(); };
+  let set = ids.filter(id => plat(id) === 'playstation_network' || plat(id) === 'xbox');
+  if (!set.length && !ids.some(id => id.startsWith('media_player.') && plat(id))) { // no entity registry on this hass: by the integrations' own entity names
+    const pre = ids.filter(id => /^sensor\..+_online_id$/.test(id)).map(id => id.slice(7, -10)).filter(p => ids.some(id => id === `sensor.${p}_trophy_level` || id === `sensor.${p}_online_status`));
+    const x = ids.filter(id => /^(sensor|binary_sensor)\..*(gamertag|gamer_tag|gamerscore|gamer_score)/.test(id) || /^media_player\.xbox/.test(id));
+    set = ids.filter(id => pre.some(p => id.includes(p) && /^(sensor|binary_sensor|image)\./.test(id))).concat(ids.filter(id => /^media_player\.(playstation|ps[345])/.test(id) && pre.length), x);
+    set = [...new Set(set)];
+  }
+  if (!set.length) return null;
+  const mp = set.filter(id => id.startsWith('media_player.')), oth = set.filter(id => !id.startsWith('media_player.')), find = re => oth.find(id => re.test(id)), st = id => id && S[id];
+  const bad = s => !s || ['unavailable', 'unknown', 'none', ''].includes(String(s.state).toLowerCase()), val = id => { const s = st(id); return bad(s) ? '' : String(s.state); };
+  const pic = id => { const s = st(id), u = s && s.attributes && s.attributes.entity_picture; return u ? (h.hassUrl ? h.hassUrl(u) : u) : ''; };
+  const oid = find(/^sensor\..*_(online_id|gamertag|gamer_tag)$/), tl = find(/^sensor\..*_trophy_level$/), nx = find(/^sensor\..*_next_level$/), gs = find(/^sensor\..*_(gamerscore|gamer_score)$/), stt = find(/^sensor\..*_(online_status|status|presence)$/);
+  const consoles = mp.map(id => { const s = S[id], a = s.attributes || {}, t = a.media_title || '', on = HV_GAME_ACTIVE.includes(s.state) && !!t && !HV_GAME_HOME.test(String(t).trim());
+    return { id, name: a.friendly_name || id.split('.')[1].replace(/_/g, ' '), state: s.state, title: on ? String(t) : '', pic: a.entity_picture ? (h.hassUrl ? h.hassUrl(a.entity_picture) : a.entity_picture) : '', playing: on, since: s.last_changed ? new Date(s.last_changed).getTime() : 0, xbox: plat(id) === 'xbox' || /xbox/i.test(id) }; });
+  const active = consoles.find(c => c.playing) || null, lvl = val(tl), nxp = val(nx);
+  const now = ((find(/^image\..*_now_playing$/) && pic(find(/^image\..*_now_playing$/))) || '');
+  return { ids: new Set(set), consoles, active, onlineId: val(oid), avatar: pic(find(/^image\..*_avatar$/)) || pic(oid), status: val(stt).toLowerCase(), now,
+    trophy: lvl && isFinite(Number(lvl)) ? { level: Number(lvl), next: nxp && isFinite(Number(nxp)) ? Math.max(0, Math.min(100, Number(nxp))) : null } : null, gamerscore: val(gs), xbox: !!(active ? active.xbox : consoles[0] && consoles[0].xbox) };
+}
+// "1h 12m" / "12m" / "<1m"
+function hvGameFmt(ms) { const m = Math.max(0, Math.floor(ms / 60000)), h = Math.floor(m / 60); return h ? `${h}h ${m % 60}m` : (m ? `${m}m` : '<1m'); }
+function hvG4Music(c, S, gm) {
   const np = ((c && c.apps) || []).find(a => a && a.kind === 'now_playing') || {};
   const ids = [np.entity].concat(np.entities || []).filter(Boolean);
-  const pool = ids.length ? ids : Object.keys(S || {}).filter(k => k.startsWith('media_player.'));
+  const pool = (ids.length ? ids : Object.keys(S || {}).filter(k => k.startsWith('media_player.'))).filter(k => !(gm && gm.ids.has(k)) && !(S[k] && S[k].attributes && S[k].attributes.media_content_type === 'game'));
   const live = id => S[id] && ['playing', 'paused'].includes(S[id].state) && S[id].attributes && S[id].attributes.media_title;
   const id = pool.find(x => live(x) && S[x].state === 'playing') || pool.find(live);
   return id ? { kind: 'music', id, st: S[id] } : null;
 }
-// Cooking first, then music that is playing, then an upcoming event. Nothing else: the pill hides.
-function hvG4Status(hub, ev) {
-  const cook = typeof HVCOOK !== 'undefined' && HVCOOK.active && HVCOOK.active(); if (cook) return cook;
-  const c = hub && hub._config, S = (hub && hub._hass && hub._hass.states) || {};
-  const music = hvG4Music(c, S); if (music) return music;
-  const evn = ev || (hub && hub._g4Evs) || [];
-  const soon = hvG4SoonEvent(evn); if (soon) return { kind: 'event', ev: soon };
-  return null;
+// Every running activity, one Activity Bar each (timer, cooking, game, music). An upcoming event only shows when nothing else runs.
+function hvG4Acts(hub, ev) {
+  const out = [], c = hub && hub._config, h = hub && hub._hass, S = (h && h.states) || {};
+  if (typeof HVTM !== 'undefined' && HVTM.st && !HVTM.st.done) out.push({ kind: 'timer', key: 'timer' });
+  const cook = typeof HVCOOK !== 'undefined' && HVCOOK.active && HVCOOK.active(); if (cook) out.push(Object.assign({ key: 'cook' }, cook));
+  const gm = hvGame(h); if (gm && gm.active) out.push({ kind: 'game', key: 'game', gm });
+  const music = hvG4Music(c, S, gm); if (music) out.push(Object.assign({ key: 'music' }, music));
+  if (!out.length) { const soon = hvG4SoonEvent(ev || (hub && hub._g4Evs) || []); if (soon) out.push({ kind: 'event', key: 'event', ev: soon }); }
+  return out;
 }
+function hvG4Status(hub, ev) { return hvG4Acts(hub, ev)[0] || null; }
 
 const HV_G4_CSS = `
 :host([g4]) .w{display:block;position:relative;height:var(--h,100vh);min-height:0;overflow:hidden}
@@ -6000,16 +6028,32 @@ const HV_G4_CSS = `
 .g4d{font-size:calc(24px * var(--g4s,1));font-weight:600;margin-top:calc(10px * var(--g4s,1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .g4w{display:flex;align-items:center;gap:6px;font-size:calc(18px * var(--g4s,1));color:rgba(255,255,255,.72);margin-top:calc(8px * var(--g4s,1))}.g4w ha-icon{--mdc-icon-size:calc(17px * var(--g4s,1));display:flex}.g4w:empty{display:none}
 :host([g4p]) .g4t{margin-top:calc(22px * var(--g4s,1))}
-.g4n{all:unset;box-sizing:border-box;position:absolute;left:var(--g4lx);top:calc(var(--g4gt) + var(--g4G) - 88px * var(--g4s,1));width:var(--g4lw);height:calc(88px * var(--g4s,1));border-radius:calc(26px * var(--g4s,1));display:flex;align-items:center;gap:14px;padding:0 calc(22px * var(--g4s,1)) 0 calc(14px * var(--g4s,1));cursor:pointer;color:#fff;z-index:3;
- background:linear-gradient(135deg,rgba(255,255,255,.16),rgba(255,255,255,.07));border:1px solid rgba(255,255,255,.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 10px 30px rgba(0,0,0,.18);-webkit-backdrop-filter:blur(3px) saturate(1.25);backdrop-filter:blur(3px) saturate(1.25)}
+.g4n{all:unset;box-sizing:border-box;position:absolute;left:var(--g4lx);top:calc(var(--g4gt) + var(--g4G) - 83px);width:358px;height:83px;border-radius:26px;display:block;overflow:hidden;cursor:pointer;color:#f5f5f7;z-index:3;touch-action:pan-y;-webkit-user-select:none;user-select:none;
+ --g4bg:#1c1c1e;--g4i2:#b8b8b8;--g4ac:#d9d3ff;
+ background:linear-gradient(135deg,rgba(255,255,255,.16),rgba(255,255,255,.07));box-shadow:inset 0 0 0 1px rgba(255,255,255,.3),0 10px 30px rgba(0,0,0,.18);-webkit-backdrop-filter:blur(3px) saturate(1.25);backdrop-filter:blur(3px) saturate(1.25)}
 .g4n[hidden]{display:none}
-.g4n .art{width:calc(60px * var(--g4s,1));height:calc(60px * var(--g4s,1));border-radius:14px;flex:none;background:radial-gradient(circle at 30% 30%,#ffe3a3,#ff8a65 45%,#8e5bd8 100%) center/cover no-repeat}
-.g4n .tx{flex:1;min-width:0}.g4n b{display:block;font-size:calc(17px * var(--g4s,1));font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.g4n small{display:block;font-size:calc(15px * var(--g4s,1));opacity:.72;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.g4n .cap{display:block;font-size:calc(12px * var(--g4s,1));font-weight:600;letter-spacing:.04em;text-transform:uppercase;opacity:.72}
-.g4n button{all:unset;cursor:pointer;width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:50%;flex:none}.g4n button svg{width:26px;height:26px}.g4n button:active{background:rgba(255,255,255,.14)}
-.g4n .bar{width:5px;height:52px;border-radius:3px;background:#0a84ff;flex:none}
-.g4n .ico{width:calc(28px * var(--g4s,1));height:calc(28px * var(--g4s,1));flex:none;display:flex}.g4n .ico svg{width:100%;height:100%}
-.g4n.ph{opacity:.55;border-style:dashed}
+.g4trk{display:flex;width:max-content;height:83px;will-change:transform}
+.g4s{flex:none;width:358px;height:83px;box-sizing:border-box;display:flex;align-items:center;gap:16px;padding:0 16px 0 13px;position:relative}
+.g4s .ga{position:relative;width:57px;height:57px;flex:none}
+.g4s .gart{display:block;width:100%;height:100%;border-radius:14px;overflow:hidden;background:radial-gradient(circle at 30% 30%,#ffe3a3,#ff8a65 45%,#8e5bd8 100%) center/cover no-repeat}
+.g4s .gart.ck{display:grid;place-items:center;background:rgba(255,149,0,.18);color:#ff9500}.g4s .gart.ev{background:rgba(10,132,255,.16);color:#0a84ff}.g4s .gart.ck svg{width:30px;height:30px}
+.g4s .avt{position:absolute;right:-3px;bottom:-3px;width:18px;height:18px;border:2px solid var(--g4bg);border-radius:50%;box-sizing:border-box;overflow:hidden;background:linear-gradient(150deg,#7fd1ff,#4a66e0 60%,#2a2f8f) center/cover no-repeat}.g4s .avt svg{position:absolute;left:0;top:0;width:100%;height:100%}
+.g4s .tx{flex:1;min-width:0}
+.g4s b{display:block;font-size:17px;line-height:22px;font-weight:600;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g4s small{display:block;font-size:15px;line-height:20px;font-weight:400;color:var(--g4i2);opacity:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g4s .el{flex:none;font-size:17px;line-height:22px;font-weight:600;font-feature-settings:"tnum" 1;padding-left:2px}
+.g4s .ct{display:flex;align-items:center;gap:40px;flex:none;color:inherit}
+.g4s .ct button{all:unset;cursor:pointer;position:relative;width:26px;height:26px;display:flex;align-items:center;justify-content:center;flex:none;border-radius:0;color:inherit}
+.g4s .ct button::after{content:'';position:absolute;inset:-14px -12px}
+.g4s .ct button svg{width:26px;height:26px}.g4s .ct button:active{opacity:.55}
+.g4s .ct button.p1{width:auto;min-width:26px;font-size:17px;line-height:22px;font-weight:700;font-feature-settings:"tnum" 1;letter-spacing:-.02em;white-space:nowrap}
+.g4s.tmr small{color:var(--g4ac);font-weight:600;font-feature-settings:"tnum" 1}
+.g4s .tring{background:rgba(255,255,255,.08);border-radius:14px}
+.g4s .tring .rg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.g4s .tring .c{position:absolute;inset:0;display:grid;place-items:center;color:var(--g4ac)}.g4s .tring .c svg{width:46%;height:46%}
+.g4n.ph{opacity:.55;outline:1px dashed currentColor;outline-offset:-1px}
+.g4pd{position:absolute;left:var(--g4lx);width:358px;height:8px;display:flex;justify-content:center;align-items:center;gap:6px;z-index:3;pointer-events:none}.g4pd[hidden]{display:none}
+.g4pd i{display:block;width:6px;height:6px;border-radius:3px;background:rgba(235,235,245,.3);transition:width .2s}.g4pd i.on{width:16px;background:#f5f5f7}.g4pd i.mid{width:10px;background:#f5f5f7;opacity:.7}
 .g4pp{position:absolute;left:50%;top:calc(24px * var(--g4s,1));transform:translateX(-50%);display:flex;gap:6px;align-items:center;padding:7px 10px;border-radius:12px;background:rgba(255,255,255,.14);z-index:2}.g4pp[hidden]{display:none}
 .g4pp button{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:24px;height:24px;margin:0;cursor:pointer;background:transparent;position:relative}
 .g4pp button::after{content:'';width:7px;height:7px;border-radius:4px;background:rgba(255,255,255,.4);transition:width .2s,background .2s;pointer-events:none;flex:none}
@@ -6052,7 +6096,7 @@ const HV_AP_CSS = `
 :host([ap=day]){--hv-bg-on:var(--ap-on-bg);--hv-text-on:var(--ap-on-fg);--hv-icon-on:var(--ap-on-fg)}
 :host([ap=day]) .gr,:host([ap=day]) .lb,:host([ap=day]) .tile > .lb,:host([ap=day]) .g4l{color:#3c3c43;text-shadow:none}:host([ap=day]) .g1{color:rgba(60,60,67,.85)}:host([ap=day]) .g2{color:#3c3c43}:host([ap=day]) .g4w{color:rgba(60,60,67,.6)}
 :host([ap=day]) .amic{background:#fff;color:#3c3c43;border:0;box-shadow:0 4px 14px rgba(30,30,60,.08);-webkit-backdrop-filter:none;backdrop-filter:none}
-:host([ap=day]) .g4n{background:var(--ap-tile,#fff);color:#3c3c43;border:0;box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(30,30,60,.08);-webkit-backdrop-filter:none;backdrop-filter:none}:host([ap=day]) .g4n button:active{background:rgba(60,60,67,.08)}
+:host([ap=day]) .g4n{background:var(--ap-tile,#fff);color:#3c3c43;--g4bg:var(--ap-tile,#fff);--g4i2:rgba(60,60,67,.6);--g4ac:#3f3399;box-shadow:0 8px 24px rgba(30,30,60,.12),0 1px 2px rgba(0,0,0,.05);-webkit-backdrop-filter:none;backdrop-filter:none}:host([ap=day]) .g4s .tring{background:rgba(118,118,128,.12)}:host([ap=day]) .g4pd i{background:rgba(60,60,67,.3)}:host([ap=day]) .g4pd i.on,:host([ap=day]) .g4pd i.mid{background:#3c3c43}
 :host([ap=day]) .g4pp{background:rgba(60,60,67,.08)}:host([ap=day]) .g4pp button{background:transparent}:host([ap=day]) .g4pp button::after{background:rgba(60,60,67,.3)}:host([ap=day]) .g4pp button.on::after{background:#3c3c43}
 :host([ap=day]) .pw{background:var(--ap-tile,#fff);box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(30,30,60,.08)}:host([ap=day]) .pw .ph0{color:rgba(60,60,67,.4)}
 :host([ap=day]) .hw[data-ty="calendar"] .hwi{background:var(--ap-tile,#fff);color:#3c3c43;box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(30,30,60,.08)}
@@ -6061,7 +6105,7 @@ const HV_AP_CSS = `
 :host([ap]) .av .pic:not([style]){background:linear-gradient(140deg,#8a7ff0,#3f3399);color:#fff}
 :host([ap=day]) .ico{box-shadow:0 1px 2px rgba(0,0,0,.06),0 8px 20px rgba(30,30,60,.12)}:host([ap=day]) .ssp{background:rgba(60,60,67,.3)}
 :host([ap=night]) .amic{background:#2c2c2e;border-color:rgba(255,255,255,.08);-webkit-backdrop-filter:none;backdrop-filter:none}
-:host([ap=night]) .g4n{background:var(--ap-tile,#1c1c1e);border-color:rgba(255,255,255,.06);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}:host([ap=night]) .g4pp{background:rgba(255,255,255,.1)}
+:host([ap=night]) .g4n{background:var(--ap-tile,#1c1c1e);color:#f5f5f7;--g4bg:var(--ap-tile,#1c1c1e);--g4i2:#b8b8b8;--g4ac:#d9d3ff;box-shadow:0 8px 24px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.06);-webkit-backdrop-filter:none;backdrop-filter:none}:host([ap=night]) .g4pp{background:rgba(255,255,255,.1)}
 :host([ap=night]) .pw,:host([ap=night]) .hw[data-ty="calendar"] .hwi{background:var(--ap-tile,#1c1c1e);box-shadow:0 0 0 1px rgba(255,255,255,.06)}:host([ap=night]) .ico{box-shadow:0 0 0 1px rgba(255,255,255,.08)}
 :host([ap]) .g4t{font-weight:var(--ap-num,700)}
 :host([ap]) .lb,:host([ap]) .gr{font-size:calc(var(--lfs,17px) * var(--ap-ts,1))}:host([ap]) .gr{font-size:calc(var(--gfs,22px) * var(--ap-ts,1))}:host([g4][ap]) .gr{font-size:calc(20px * var(--g4s,1) * var(--ap-ts,1))}:host([g4][ap]) .g4g{font-size:calc(20px * var(--g4s,1) * var(--ap-ts,1))}
@@ -6507,9 +6551,11 @@ svg.ring line.off{stroke:#5a3a12;opacity:.55}
 .ctl button.pp{background:rgba(255,159,10,.24);color:#ff9f0a} .ctl button.add{font-size:min(4vw,18px);font-weight:700}
 .mn{position:absolute;top:calc(${HV_FH_SAFE} + max(40px,7vmin));left:calc(env(safe-area-inset-left,0px) + max(40px,7vmin));width:46px;height:46px} .mn ha-icon{--mdc-icon-size:26px}
 :host([paused]) .t{opacity:.55} :host([paused]) svg.ring line{opacity:.7}
-:host([done]) .ctl,:host([done]) .mn{opacity:0;pointer-events:none}
-:host([done]){animation:hvtf 1.6s ease-in-out infinite} :host([done]) .t{animation:hvtp 1.6s ease-in-out infinite}
-.dn{margin-top:min(3vh,22px);font-size:min(3.6vw,3.4vh);color:rgba(255,255,255,.7);display:none} :host([done]) .dn{display:block}
+:host([done]) .ctl{opacity:0;pointer-events:none}
+.dn{display:none !important}
+.cl{all:unset;cursor:pointer;display:none;position:absolute;left:50%;bottom:max(64px,calc(28px + env(safe-area-inset-bottom)));transform:translateX(-50%);height:56px;padding:0 40px;border-radius:28px;background:#2c2c2e;color:#fff;font-size:20px;font-weight:600;align-items:center;justify-content:center;box-sizing:border-box;white-space:nowrap}
+:host([done]) .cl{display:flex}
+@media (max-width:600px){.cl{height:50px;padding:0 32px;border-radius:25px;font-size:17px;bottom:max(78px,calc(28px + env(safe-area-inset-bottom)))}}
 @keyframes hvtf{0%,100%{background:#000}50%{background:#4a2600}} @keyframes hvtp{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
 @media (prefers-reduced-motion:reduce){:host([done]),:host([done]) .t{animation:none} :host([done]){background:#3a1e00}}`;
 // tick positions on a rounded rectangle inset from the screen edge, clockwise from the top centre
@@ -6525,9 +6571,9 @@ function hvTicks(W, H, N) { const m = Math.max(14, Math.min(W, H) * 0.05), L = M
   return out; }
 function hvTimerScreen(T) {
   const host = document.createElement('homeview-timer'), sr = host.attachShadow({ mode: 'open' }); const N = 60;
-  sr.innerHTML = `<style>${TIMER_CSS}</style><svg class="ring" aria-hidden="true"></svg><div class="c" role="timer" aria-live="off"><div class="t"></div><div class="l"></div><div class="dn">Time's up · tap anywhere to dismiss</div></div>
+  sr.innerHTML = `<style>${TIMER_CSS}</style><svg class="ring" aria-hidden="true"></svg><div class="c" role="timer" aria-live="off"><div class="t"></div><div class="l"></div><div class="dn"></div></div>
     <button class="mn" aria-label="Minimise (the timer keeps running)"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
-    <div class="ctl"><button class="cx" aria-label="Cancel timer"><ha-icon icon="mdi:close"></ha-icon></button><button class="pp" aria-label="Pause"><ha-icon icon="mdi:pause"></ha-icon></button><button class="add" aria-label="Add one minute">+1</button></div>`;
+    <div class="ctl"><button class="cx" aria-label="Cancel timer"><ha-icon icon="mdi:close"></ha-icon></button><button class="pp" aria-label="Pause"><ha-icon icon="mdi:pause"></ha-icon></button><button class="add" aria-label="Add one minute">+1</button></div><button class="cl" aria-label="Close">Close</button>`;
   const svg = sr.querySelector('svg'), tEl = sr.querySelector('.t'), lEl = sr.querySelector('.l'), pp = sr.querySelector('.pp'); let lines = [], lastOn = -1, W = 0, H = 0;
   const layout = () => { W = innerWidth; H = innerHeight; svg.setAttribute('viewBox', `0 0 ${W} ${H}`); host.style.setProperty('--tw', Math.max(3, Math.min(W, H) * 0.008).toFixed(1) + 'px');
     // keep the ring clear of the notch / status bar / home indicator: inside the safe area
@@ -6537,19 +6583,137 @@ function hvTimerScreen(T) {
     svg.innerHTML = hvTicks(W - il - ir, H - it - ib, N).map(p => [p[0] + il, p[1] + it, p[2] + il, p[3] + it]).map(p => `<line x1="${p[0].toFixed(1)}" y1="${p[1].toFixed(1)}" x2="${p[2].toFixed(1)}" y2="${p[3].toFixed(1)}"/>`).join(''); lines = [...svg.querySelectorAll('line')]; lastOn = -1; host.paint(); };
   host.paint = () => { const s = T.st; if (!s) return; const left = T.left(), on = s.done ? N : Math.ceil(left / (s.total * 1000) * N);
     tEl.textContent = s.done ? '0:00' : hvFmtLeft(left); const ls = Math.max(0, Math.ceil(left / 1000)); // the orange line: minutes left (seconds in the last minute)
-    lEl.textContent = (s.label ? s.label + ' · ' : '') + (s.done ? hvFmtTotal(s.total) + ' timer' : (ls >= 60 ? Math.ceil(ls / 60) + ' MIN' : ls + ' SEC') + (s.paused != null ? ' left · paused' : ' left'));
+    lEl.textContent = s.done ? 'Timer done' : (s.label ? s.label + ' · ' : '') + ((ls >= 60 ? Math.ceil(ls / 60) + ' MIN' : ls + ' SEC') + (s.paused != null ? ' left · paused' : ' left'));
     if (on !== lastOn) { lastOn = on; lines.forEach((l, i) => l.classList.toggle('off', i >= on)); }
     host.toggleAttribute('paused', s.paused != null); host.toggleAttribute('done', !!s.done);
     pp.innerHTML = `<ha-icon icon="mdi:${s.paused != null ? 'play' : 'pause'}"></ha-icon>`; pp.setAttribute('aria-label', s.paused != null ? 'Resume' : 'Pause'); };
   host.close = () => { removeEventListener('resize', layout); removeEventListener('keydown', key); host.classList.remove('in'); setTimeout(() => host.remove(), 350); if (T.scr === host) T.scr = null; };
   const key = e => { if (e.key === 'Escape') { if (T.st && T.st.done) T.cancel(); else host.close(); } };
   host.addEventListener('click', e => { const b = e.composedPath().find(n => n.tagName === 'BUTTON'); hvAudio();
-    if (T.st && T.st.done) { T.cancel(); return; } // finished: a tap anywhere dismisses it
+    if (T.st && T.st.done) { if (b && (b.classList.contains('cl') || b.classList.contains('mn'))) T.cancel(); return; } // finished: Close (or the chevron) dismisses it
     if (!b) return; if (b.classList.contains('cx')) T.cancel(); else if (b.classList.contains('pp')) (T.st.paused != null ? T.resume() : T.pause()); else if (b.classList.contains('add')) T.add(60); else if (b.classList.contains('mn')) host.close(); });
   hvSwipeClose({ el: host, alive: () => host.isConnected && !(T.st && T.st.done), close: () => host.close() }); // swipe down: minimise (keeps running)
   { const hub = [...HV_HUBS].find(x => x.isConnected); hvPen(sr.querySelector('.mn'), hub && hub._penFn()); } // 1.32.0: edit pencil (Home Screen card: Assistant & timer)
   addEventListener('resize', layout); addEventListener('keydown', key); document.body.appendChild(host); layout(); requestAnimationFrame(() => host.classList.add('in'));
   return host; }
+
+/* ---------------- Game now playing (Media player app) ----------------
+   Shown only when the PlayStation Network or Xbox integration exists and a console is playing. Built from the approved design (Bill, Dec 3):
+   iPad / landscape frame 1180 x 820, phone / portrait frame 390 x 814, scaled to fit the sheet. No pause / skip, no launch actions. */
+const HV_GP_IC = {
+  ps: '<path d="M9.5 3.5c0 0-1 1.5-1 3.5v10c0 2-1 3.5-1 3.5"/><path d="M14.5 3.5c0 0 1 1.5 1 3.5v10c0 2 1 3.5 1 3.5"/><path d="M9.5 3.5h5M9.5 20.5h5"/><path d="M12 6v12" opacity=".5"/>',
+  trophy: '<path d="M7.5 4h9v5a4.5 4.5 0 0 1-9 0z"/><path d="M7.5 6H4.5v1.5A3 3 0 0 0 7.8 10.4M16.5 6h3v1.5a3 3 0 0 1-3.3 2.9"/><path d="M12 13.5V17M8.5 20h7M9.5 17h5"/>',
+  pad: '<path d="M7.5 7h9a4.5 4.5 0 0 1 4.4 3.6l.9 4.8a2.4 2.4 0 0 1-4.1 2l-1.9-2.4H8.2l-1.9 2.4a2.4 2.4 0 0 1-4.1-2l.9-4.8A4.5 4.5 0 0 1 7.5 7z"/><path d="M8 9.8v3.4M6.3 11.5h3.4"/><circle cx="15.6" cy="10.8" r=".6"/><circle cx="17.6" cy="12.6" r=".6"/>',
+  timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.8M10 2.5h4M19 6l1.5-1.5"/>',
+  music: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+  pause: '<rect x="6" y="4.5" width="4" height="15" rx="1.2"/><rect x="14" y="4.5" width="4" height="15" rx="1.2"/>',
+  play: '<path d="M7 5.2v13.6a1 1 0 0 0 1.5.86l11-6.8a1 1 0 0 0 0-1.72l-11-6.8A1 1 0 0 0 7 5.2z"/>' };
+const hvGpI = (n, cls) => `<svg class="ico${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true">${HV_GP_IC[n] || ''}</svg>`;
+const HV_GP_AV = '<svg viewBox="0 0 40 40"><circle cx="20" cy="15" r="7" fill="rgba(255,255,255,.92)"/><path d="M5 40c1.5-9 7-13 15-13s13.500 4 15 13z" fill="rgba(255,255,255,.92)"/></svg>';
+const HV_GP_CSS = `:host{display:block;position:relative;overflow:hidden;font-family:${FONT};-webkit-tap-highlight-color:transparent;
+ --r-xl:34.32px;--r-l:26px;--r-s:14px;--gc:rgba(255,255,255,.58);--gcb:rgba(255,255,255,.85);--acc:#3f3399;--tick:rgba(60,60,67,.18);--ink:#3c3c43;--ink2:rgba(60,60,67,.6);--sep:rgba(60,60,67,.12);--act-bg:#cdc6ef;--act-fg:#3f3399;--ringc:#ece9f7;color:var(--ink)}
+:host(:not([hv-day])){--gc:rgba(255,255,255,.10);--gcb:rgba(255,255,255,.2);--acc:#b9aefc;--tick:rgba(255,255,255,.2);--ink:#f5f5f7;--ink2:rgba(235,235,245,.6);--sep:rgba(84,84,88,.6);--act-bg:#3a3360;--act-fg:#d9d3ff;--ringc:#26252f;background:#000}
+*{box-sizing:border-box;margin:0;padding:0}
+.fr{position:absolute;left:0;top:0;transform-origin:0 0}
+.bgart{position:absolute;inset:calc(-120px - var(--ey,0px)) calc(-120px - var(--ex,0px));filter:blur(70px) saturate(1.5);transform:scale(1.2);background:linear-gradient(180deg,#1a1650,#5a3fa8 55%,#e86c8a 82%,#ffb26b) center/cover no-repeat}
+.wash{position:absolute;inset:calc(0px - var(--ey,0px)) calc(0px - var(--ex,0px));background:linear-gradient(180deg,rgba(255,255,255,.6),rgba(246,244,255,.78))}
+:host(:not([hv-day])) .wash{background:linear-gradient(180deg,rgba(8,8,14,.5),rgba(8,8,14,.74))}
+.art{position:absolute;overflow:hidden;box-shadow:0 30px 70px rgba(30,10,60,.32);background:linear-gradient(180deg,#1a1650,#5a3fa8 55%,#e86c8a 82%,#ffb26b) center/cover no-repeat}
+:host(:not([hv-day])) .art{box-shadow:0 30px 70px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.08)}
+.art .gi{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.85)} .art .gi svg{width:25%;height:25%}
+.gc{background:var(--gc);border:1px solid var(--gcb);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 10px 28px rgba(40,30,80,.1);backdrop-filter:blur(8px) saturate(1.3);-webkit-backdrop-filter:blur(8px) saturate(1.3)}
+:host(:not([hv-day])) .gc{box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 10px 28px rgba(0,0,0,.3)}
+.ico{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none} .ico.f{fill:currentColor;stroke:none}
+.pillx{position:absolute;height:34px;padding:0 12px;border-radius:17px;display:flex;align-items:center;gap:7px;font-size:14px;font-weight:700;color:#fff;background:rgba(20,20,36,.42);border:1px solid rgba(255,255,255,.4);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);white-space:nowrap}
+.pillx svg{width:18px;height:18px} .pillx .dot{width:8px;height:8px;border-radius:50%;background:#34c759;box-shadow:0 0 0 3px rgba(52,199,89,.28)}
+.avt{border-radius:50%;background:linear-gradient(150deg,#7fd1ff,#4a66e0 60%,#2a2f8f) center/cover no-repeat;position:relative;flex:none;overflow:hidden} .avt svg{position:absolute;left:0;top:0;width:100%;height:100%}
+.avw{position:relative;flex:none} .avw .on{position:absolute;right:-1px;bottom:-1px;border-radius:50%;background:#34c759;border:2.5px solid var(--ringc)}
+.gcard{position:absolute;height:88px;border-radius:var(--r-l);display:flex;align-items:center;gap:12px;padding:0 14px;min-width:0}
+.gcard .t{min-width:0;flex:1}
+.gcard b{display:block;font-size:17px;line-height:22px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gcard span.s{display:block;font-size:13px;line-height:18px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gcard.sel{background:var(--act-bg);color:var(--act-fg);border-color:rgba(255,255,255,.5)} :host(:not([hv-day])) .gcard.sel{background:rgba(185,174,252,.26);color:#e6e1ff} :host(:not([hv-day])) .gcard.sel span.s{color:#e6e1ff}
+.gcard.sel span.s{color:var(--act-fg);opacity:.8}
+.gcard[data-con]{cursor:pointer}
+.tro{width:60px;height:60px;border-radius:var(--r-s);display:grid;place-items:center;flex:none;background:linear-gradient(150deg,#ffd978,#f39a2b);color:#fff} .tro svg{width:30px;height:30px}
+.lvb{height:5px;border-radius:3px;background:var(--tick);margin-top:7px;position:relative} .lvb i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:#f39a2b}
+.psb{width:60px;height:60px;border-radius:var(--r-s);display:grid;place-items:center;flex:none;background:rgba(60,60,67,.08)} :host(:not([hv-day])) .psb{background:rgba(255,255,255,.1)} .psb svg{width:34px;height:34px}
+.gcard.sel .psb{background:rgba(63,51,153,.14)}
+.mthumb{width:60px;height:60px;border-radius:var(--r-s);flex:none;background:radial-gradient(circle at 30% 30%,#ffe3a3,#ff8a65 45%,#8e5bd8 100%) center/cover no-repeat}
+.mpp{all:unset;cursor:pointer;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;background:rgba(60,60,67,.1)} :host(:not([hv-day])) .mpp{background:rgba(255,255,255,.14)} .mpp svg{width:22px;height:22px}
+.sess{position:absolute;border-radius:var(--r-xl);padding:26px 28px;display:flex;flex-direction:column;justify-content:space-between}
+.sess .top{display:flex;align-items:center;justify-content:space-between}
+.cap{font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--ink2)}
+.sess .big{font-size:76px;line-height:80px;font-weight:800;letter-spacing:-.04em;margin-top:6px;font-feature-settings:"tnum" 1}
+.sess .big small{font-size:34px;font-weight:700;letter-spacing:-.02em;color:var(--ink2);margin:0 8px 0 3px}
+.sess .since{font-size:15px;color:var(--ink2);margin-top:6px}
+.sess hr{border:0;height:1px;background:var(--sep);margin:0}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px} .facts div{min-width:0}
+.facts small{display:block;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink2)}
+.facts b{display:block;font-size:18px;line-height:24px;font-weight:700;margin-top:3px;white-space:nowrap}
+.facts b i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#34c759;margin-right:6px}
+.dial{position:relative;flex:none} .dial svg.d{display:block;width:100%;height:100%} .dial .tk{stroke:var(--tick);stroke-width:3;stroke-linecap:round} .dial .tk.on{stroke:var(--acc)}
+.dial .ctr{position:absolute;inset:0;display:grid;place-items:center;color:var(--acc)}
+.ttl{position:absolute;white-space:nowrap} .ttl .c{font-size:15px;font-weight:700;color:var(--ink2);display:flex;align-items:center;gap:7px} .ttl .c svg{width:18px;height:18px}
+.ttl h1{font-weight:800;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis} .ttl .u{color:var(--ink2);font-weight:500}
+.swt{position:absolute;display:flex;padding:3px;border-radius:20px;background:rgba(118,118,128,.16);gap:2px;z-index:3} :host(:not([hv-day])) .swt{background:rgba(255,255,255,.14)}
+.swt span{display:flex;align-items:center;gap:7px;padding:0 16px;height:34px;border-radius:17px;font-size:15px;font-weight:600;color:var(--ink2);cursor:pointer} .swt span svg{width:17px;height:17px}
+.swt span.on{background:#fff;color:#3c3c43;box-shadow:0 2px 8px rgba(0,0,0,.14)} :host(:not([hv-day])) .swt span.on{background:rgba(255,255,255,.92);color:#1c1c1e}`;
+class HVGamePlayer extends HTMLElement {
+  constructor() { super(); this.attachShadow({ mode: 'open' }); this.shadowRoot.innerHTML = `<style>${HV_GP_CSS}</style><div class="fr"></div>`; this._fr = this.shadowRoot.querySelector('.fr'); }
+  set hass(h) { this._hass = h; this._paint(); }
+  get active() { const gm = hvGame(this._hass); return !!(gm && gm.active); }
+  set day(v) { this.toggleAttribute('hv-day', !!v); }
+  set music(m) { this._mus = m; this._paint(); }
+  connectedCallback() { this._ro = window.ResizeObserver ? new ResizeObserver(() => this._fit()) : null; if (this._ro) this._ro.observe(this); addEventListener('resize', this._rf = () => this._fit());
+    this._iv = setInterval(() => this._paint(), 15000); this.shadowRoot.addEventListener('click', this._ck = e => this._click(e)); this._paint(); }
+  disconnectedCallback() { if (this._ro) this._ro.disconnect(); removeEventListener('resize', this._rf); clearInterval(this._iv); }
+  _click(e) { const p = e.composedPath ? e.composedPath() : [e.target], at = a => p.find(n => n instanceof Element && n.hasAttribute && n.hasAttribute(a));
+    const sw = at('data-sw'); if (sw) { this.dispatchEvent(new CustomEvent('hv-gp-switch', { detail: sw.getAttribute('data-sw'), bubbles: true, composed: true })); return; }
+    const mp = at('data-mpp'); if (mp && this._mus && this._hass) { e.stopPropagation(); this._hass.callService('media_player', 'media_play_pause', { entity_id: this._mus.id }); return; }
+    const cn = at('data-con'); if (cn) { this._sel = cn.getAttribute('data-con'); this._sig = ''; this._paint(); } }
+  _model() { const h = this._hass, gm = hvGame(h); if (!gm || !gm.active) return null; const cons = gm.consoles, sel = cons.find(c => c.id === this._sel && c.playing) || gm.active;
+    const lang = (h.locale && h.locale.language) || undefined, el = sel.since ? Date.now() - sel.since : 0, m = Math.max(0, Math.floor(el / 60000)), since = sel.since ? new Date(sel.since) : null; let sinceT = ''; try { if (since) sinceT = since.toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit', hour12: !(h.locale && h.locale.time_format === '24') }); } catch (x) {}
+    const stMap = { offline: 'Offline', availabletoplay: 'Online', availabletocommunicate: 'Online', busy: 'Online' };
+    return { gm, sel, cons, xbox: sel.xbox, hh: Math.floor(m / 60), mm: m % 60, sinceT, art: sel.pic || gm.now || '', status: 'Online', oid: gm.onlineId, avatar: gm.avatar, tro: gm.trophy, gs: gm.gamerscore, mus: this._mus ? { id: this._mus.id, title: this._mus.title, sub: this._mus.sub, pic: this._mus.pic, playing: this._mus.playing } : null }; }
+  _paint() { if (!this._hass || !this.isConnected) return; const m = this._model(); if (!m) { if (this._sig !== 'none') { this._sig = 'none'; this._fr.innerHTML = ''; this.dispatchEvent(new CustomEvent('hv-gp-none', { bubbles: true, composed: true })); } return; }
+    const ph = this._ph(), sig = JSON.stringify([ph, this.hasAttribute('hv-day'), m.sel.id, m.sel.title, m.art, m.hh, m.mm, m.sinceT, m.oid, m.avatar, m.tro, m.gs, m.mus, m.cons.map(c => [c.id, c.name, c.playing, c.state])]);
+    if (sig === this._sig) return; this._sig = sig; this._fr.innerHTML = this._html(m, ph); this._fr.style.width = (ph ? 390 : 1180) + 'px'; this._fr.style.height = (ph ? 814 : 820) + 'px'; this._fit(); }
+  _ph() { const r = this.getBoundingClientRect(); return !(r.width > r.height * 1.05); }
+  _fit() { const r = this.getBoundingClientRect(), ph = this._ph(), W = ph ? 390 : 1180, H = ph ? 814 : 820; if (!r.width || !r.height) return; if (this._lastPh !== ph) { this._lastPh = ph; this._sig = ''; this._paint(); return; }
+    const s = Math.min(r.width / W, r.height / H, ph ? 1.6 : 1.2); this._fr.style.transform = `translate(${Math.round((r.width - W * s) / 2)}px,${Math.round((r.height - H * s) / 2)}px) scale(${s.toFixed(4)})`; this._fr.style.setProperty('--ex', Math.max(0, (r.width / s - W) / 2 + 2).toFixed(1) + 'px'); this._fr.style.setProperty('--ey', Math.max(0, (r.height / s - H) / 2 + 2).toFixed(1) + 'px'); this._scale = s; }
+  _html(m, ph) { const T = esc, con = T(m.sel.name), gn = T(m.sel.title), oid = T(m.oid || ''), both = !!m.mus, bg = `<div class="bgart"${m.art ? ` style="background-image:url('${esc(m.art)}')"` : ''}></div><div class="wash"></div>`;
+    const avt = (s, on) => `<div class="avw"><div class="avt" style="width:${s}px;height:${s}px${m.avatar ? `;background-image:url('${esc(m.avatar)}')` : ''}">${m.avatar ? '' : HV_GP_AV}</div>${on ? `<i class="on" style="width:${Math.round(s * .28)}px;height:${Math.round(s * .28)}px"></i>` : ''}</div>`;
+    const dial = s => { const c = s / 2, ro = c - 4, ri = c - (s > 120 ? 16 : 11); let t = ''; for (let i = 0; i < 60; i++) { const a = i / 60 * 2 * Math.PI - Math.PI / 2; t += `<line class="tk${i < m.mm ? ' on' : ''}" x1="${(c + ro * Math.cos(a)).toFixed(1)}" y1="${(c + ro * Math.sin(a)).toFixed(1)}" x2="${(c + ri * Math.cos(a)).toFixed(1)}" y2="${(c + ri * Math.sin(a)).toFixed(1)}"/>`; }
+      return `<div class="dial" style="width:${s}px;height:${s}px"><svg class="d" viewBox="0 0 ${s} ${s}">${t}</svg><div class="ctr">${hvGpI('pad')}</div></div>`; };
+    const big = (fs, ss) => (m.hh ? `${m.hh}<small style="font-size:${ss}px">h</small>` : '') + `${m.mm}<small style="font-size:${ss}px">m</small>`;
+    const sw = st => `<div class="swt"${st ? ` style="${st}"` : ''}><span data-sw="music">${hvGpI('music')}Music</span><span data-sw="game" class="on">${hvGpI('pad')}Game</span></div>`;
+    const extra = m.tro ? { ic: 'trophy', t: `Level ${m.tro.level}`, s: m.tro.next != null ? `${m.tro.next}% to level ${m.tro.level + 1}` : '', bar: m.tro.next } : (m.xbox && m.gs ? { ic: 'trophy', t: m.gs, s: 'Gamerscore', bar: null } : null);
+    const fact3 = m.tro ? ['Trophy', `Level ${m.tro.level}`] : (m.xbox && m.gs ? ['Gamerscore', m.gs] : null);
+    const mus = (w, sz, ph2) => m.mus ? `<div class="mthumb" style="width:${sz}px;height:${sz}px${ph2 ? ';border-radius:11px' : ''}${m.mus.pic ? `;background-image:url('${esc(m.mus.pic)}')` : ''}"></div><div class="t"><b${ph2 ? ' style="font-size:15px"' : ''}>${ph2 ? 'Also playing · ' : ''}${T(m.mus.title)}</b><span class="s"${ph2 ? ' style="font-size:12px"' : ''}>${T(m.mus.sub)}</span></div><button class="mpp" data-mpp aria-label="${m.mus.playing ? 'Pause' : 'Play'}"${ph2 ? ' style="width:38px;height:38px"' : ''}>${hvGpI(m.mus.playing ? 'pause' : 'play', 'f')}</button>` : '';
+    const conCards = (x0, y, w, h, small) => m.cons.slice().sort((a, b) => (b.id === m.sel.id) - (a.id === m.sel.id) || b.playing - a.playing).slice(0, 2).map((c, i) => `<div class="gcard gc${c.id === m.sel.id ? ' sel' : ''}" data-con="${T(c.id)}" style="left:${x0 + i * (w + 12)}px;top:${y}px;width:${w}px;height:${h}px;${small ? 'gap:10px;padding:0 12px' : ''}"><div class="psb" style="${small ? 'width:38px;height:38px;border-radius:10px' : ''}">${hvGpI('ps')}</div><div class="t"><b${small ? ' style="font-size:15px"' : ''}>${T(c.name)}</b><span class="s"${small ? ' style="font-size:12px"' : ''}>${c.playing ? 'Playing' : (c.state === 'unavailable' ? 'Off' : 'Standby')}</span></div></div>`).join('');
+    const pid = oid ? `${oid}` : T(m.sel.name);
+    if (!ph) return `${bg}${both ? sw('left:50%;margin-left:-82px;top:16px') : ''}
+ <div class="art" style="left:72px;top:110px;width:500px;height:500px;border-radius:var(--r-xl)${m.art ? `;background-image:url('${esc(m.art)}')` : ''}">${m.art ? '' : `<div class="gi">${hvGpI('pad')}</div>`}
+  <div class="pillx" style="right:18px;top:18px"><i class="dot"></i>In game</div><div class="pillx" style="left:18px;bottom:18px">${hvGpI('ps')}${con}</div></div>
+ <div class="gcard gc" style="left:72px;top:640px;width:${both || !extra ? 212 : 244}px">${avt(56, true)}<div class="t"><b>${pid}</b><span class="s">Online · In game</span></div></div>
+ ${both ? `<div class="gcard gc" style="left:296px;top:640px;width:276px">${mus(276, 56, false)}</div>` : extra ? `<div class="gcard gc" style="left:328px;top:640px;width:244px"><div class="tro">${hvGpI(extra.ic)}</div><div class="t"><b>${T(extra.t)}</b>${extra.s ? `<span class="s">${T(extra.s)}</span>` : ''}${extra.bar != null ? `<div class="lvb"><i style="width:${extra.bar}%"></i></div>` : ''}</div></div>` : ''}
+ <div class="ttl" style="left:640px;top:116px"><div class="c">${hvGpI('ps')}Playing now on ${con}</div><h1 style="font-size:44px;line-height:52px;margin-top:8px;max-width:520px">${gn}</h1>${oid ? `<div style="font-size:22px;margin-top:2px" class="u">${oid} is playing</div>` : ''}</div>
+ <div class="sess gc" style="left:640px;top:262px;width:468px;height:348px"><div class="top"><div><div class="cap">Playing for</div><div class="big">${big(76, 34)}</div><div class="since">${m.sinceT ? 'Since ' + T(m.sinceT) : ''}</div></div>${dial(168)}</div><hr>
+  <div class="facts"><div><small>Console</small><b>${con}</b></div><div><small>Status</small><b><i></i>${T(m.status)}</b></div>${fact3 ? `<div><small>${T(fact3[0])}</small><b>${T(fact3[1])}</b></div>` : ''}</div></div>
+ ${conCards(640, 640, 228, 88, false)}`;
+    const B = both, aT = B ? 96 : 100, aS = B ? 250 : 280, aL = (390 - aS) / 2, tT = aT + aS + 16, pT = B ? tT + 92 : 486, pH = B ? 112 : 128, rA = B ? pT + pH + 14 : 628, rAh = B ? 68 : 76, rB = rA + rAh + 12, rC = B ? rB + 64 + 12 : 718, o = -30;
+    return `${bg}${both ? sw(`left:50%;margin-left:-82px;top:${50 + o}px`) : ''}
+ <div class="art" style="left:${aL}px;top:${aT + o}px;width:${aS}px;height:${aS}px;border-radius:30px${m.art ? `;background-image:url('${esc(m.art)}')` : ''}">${m.art ? '' : `<div class="gi">${hvGpI('pad')}</div>`}
+  <div class="pillx" style="right:12px;top:12px;height:30px;font-size:13px;padding:0 10px"><i class="dot"></i>In game</div><div class="pillx" style="left:12px;bottom:12px;height:30px;font-size:13px;padding:0 10px">${hvGpI('ps')}${con}</div></div>
+ <div class="ttl" style="left:24px;right:24px;top:${tT + o}px;white-space:normal"><div class="c" style="font-size:13px">${hvGpI('ps')}Playing now on ${con}</div><h1 style="font-size:${B ? 28 : 30}px;line-height:34px;margin-top:4px;white-space:nowrap">${gn}</h1>${oid ? `<div class="u" style="font-size:16px">${oid} is playing</div>` : ''}</div>
+ <div class="sess gc" style="left:24px;top:${pT + o}px;width:342px;height:${pH}px;padding:14px 20px;flex-direction:row;align-items:center;border-radius:var(--r-l)"><div><div class="cap" style="font-size:12px">Playing for</div><div class="big" style="font-size:${B ? 42 : 46}px;line-height:46px;margin-top:2px">${big(0, 22)}</div><div class="since" style="margin-top:2px">${m.sinceT ? 'Since ' + T(m.sinceT) : ''}</div></div>${dial(B ? 84 : 92)}</div>
+ <div class="gcard gc" style="left:24px;top:${rA + o}px;width:${extra ? 167 : 342}px;height:${rAh}px;gap:10px;padding:0 10px">${avt(44, true)}<div class="t"><b style="font-size:15px">${pid}</b><span class="s" style="font-size:12px">Online</span></div></div>
+ ${extra ? `<div class="gcard gc" style="left:199px;top:${rA + o}px;width:167px;height:${rAh}px;gap:10px;padding:0 10px"><div class="tro" style="width:44px;height:44px;border-radius:11px">${hvGpI(extra.ic)}</div><div class="t"><b style="font-size:15px">${T(extra.t)}</b>${extra.s ? `<span class="s" style="font-size:12px">${T(extra.s.replace('to level', 'to'))}</span>` : ''}</div></div>` : ''}
+ ${B ? `<div class="gcard gc" style="left:24px;top:${rB + o}px;width:342px;height:64px;gap:12px;padding:0 14px 0 10px">${mus(342, 44, true)}</div>` : ''}
+ ${conCards(24, rC + o, 167, 64, true)}`; }
+}
+if (!customElements.get('homeview-game-player')) customElements.define('homeview-game-player', HVGamePlayer);
 
 // ---- the assistant popup
 // the rainbow orb (the compact assistant popup's face, also its preview in Settings › Assistant & timer): inside an element with class bo
@@ -9879,7 +10043,7 @@ class HVHubCard extends HTMLElement {
     if (on) { const t = s.done ? 'Done' : hvFmtLeft(HVTM.left()) + (s.paused != null ? ' ❚❚' : ''); const sp = p.querySelector('span'); if (sp.textContent !== t) sp.textContent = t; } }
   _openAssist() { if (this._assistO || !this._hass) return; hvSpkUnlock(); HVTM.opts.sound = this._config.timer_sound !== false; const al = this._config.assistant_auto_listen !== false;
     this._assistO = hvAssist(this, { orb: al && this._config.assistant_orb !== false, face: this._config.assistant_face === 'homie' ? 'homie' : 'orb' }); hvWwSync(); if (al) this._assistO.listen(true); }
-  disconnectedCallback() { HV_HUBS.delete(this); setTimeout(hvWwSync, 0); hvTimerPills.delete(this._tpf); if (this._assistO) this._assistO.close(); clearInterval(this._ssHoldIv); this._ssHoldIv = null; this._edgeBind(false); hvPTR.set(this, false); this._ssBind(false); this._homeSwBind(false); if (this._galO) this._galO.close(); if (this._sheetO) { const so = this._sheetO, d0 = ssDash(); this._sheetO = null; if (so !== hvOpenSettings.cur) so.close(); // Settings (on document.body) survives a view rebuild: hand it to the new card, close it only if the card is really gone
+  disconnectedCallback() { HV_HUBS.delete(this); setTimeout(hvWwSync, 0); hvTimerPills.delete(this._tpf); hvTimerPills.delete(this._g4tf); this._g4tf = null; if (this._assistO) this._assistO.close(); clearInterval(this._ssHoldIv); this._ssHoldIv = null; this._edgeBind(false); hvPTR.set(this, false); this._ssBind(false); this._homeSwBind(false); if (this._galO) this._galO.close(); if (this._sheetO) { const so = this._sheetO, d0 = ssDash(); this._sheetO = null; if (so !== hvOpenSettings.cur) so.close(); // Settings (on document.body) survives a view rebuild: hand it to the new card, close it only if the card is really gone
     else setTimeout(() => { if (hvOpenSettings.cur !== so) return; const n = ssDash() === d0 && [...HV_HUBS].find(x => x.isConnected && !hvInDialog(x)); if (n) { if (!n._sheetO) n._sheetO = so; } else so.close(); }, 1200); } this._ssPause(false); clearInterval(this._tick); clearTimeout(this._timer); this._timer = null;
     removeEventListener('resize', this._bound); removeEventListener('orientationchange', this._bound); removeEventListener('hv-layout', this._bound); if (window.visualViewport) visualViewport.removeEventListener('resize', this._bound);
     document.removeEventListener('visibilitychange', this._vis); hwOff(this); clearTimeout(this._hwT); this._hwT = null; }
@@ -10047,13 +10211,32 @@ class HVHubCard extends HTMLElement {
     return true; }
   // Music: the Now Playing card (same card as the popup) inside the sheet. Its own swipe-to-close is off (the sheet does it);
   // dismiss only from the pill / the artwork area, never from the controls, volume or seek bar.
-  _openMusicSheet(a, ids) {
+  _openMusicSheet(a, ids, mode) { mode = mode || this._npMode;
+    const gm0 = hvGame(this._hass), live0 = hvG4Music(this._config, this._hass.states, gm0);
+    let view = mode === 'game' ? 'game' : mode === 'music' ? 'music' : (gm0 && gm0.active && !live0 ? 'game' : 'music'); if (view === 'game' && !(gm0 && gm0.active)) view = 'music';
     const d = HVMusicCard.prototype.nowPlayingData.call({ _config: Object.assign({}, NP_TILE_DEFAULTS, a, { entity: ids[0], entities: ids.slice(1) }) });
     const cfg = Object.assign({}, d.content, { height: '100%', popup_style: 'fullscreen', swipe_to_close: false }, this._config.music_layout === 'classic' ? {} : { layout: 'studio' });
-    this._openSheet({ label: a.name || 'Music', bg: '#121218', day: false, dragOk: (path, y, h) => y < h * 0.45 && !path.some(n => n instanceof Element && (n.tagName === 'BUTTON' || (n.classList && (n.classList.contains('pop') || n.classList.contains('prog') || n.classList.contains('ctl') || n.classList.contains('outs'))))),
-      build: bd => { bd.style.padding = '0'; bd.style.overflow = 'hidden'; const el = document.createElement('homeview-now-playing-card');
-        try { el.setConfig(cfg); } catch (e) { el.textContent = String(e); } el.style.cssText = 'display:block;position:absolute;inset:0;height:100%;--hv-safe-top:30px'; el.hass = this._hass; bd.appendChild(el);
-        return { set hass(h) { el.hass = h; } }; } }); }
+    const dayG = () => (this._apMode || hvMode(this._config.theme, this._hass)) === 'day', ref = {};
+    const s0 = this._openSheet({ label: a.name || 'Music', bg: '#121218', day: false, dragOk: (path, y, h) => y < h * 0.45 && !path.some(n => n instanceof Element && (n.tagName === 'BUTTON' || (n.classList && (n.classList.contains('pop') || n.classList.contains('prog') || n.classList.contains('ctl') || n.classList.contains('outs'))))),
+      build: bd => { bd.style.padding = '0'; bd.style.overflow = 'hidden'; let el = null, both = false, hCur = this._hass;
+        const mkEl = () => { if (el) return el; el = document.createElement('homeview-now-playing-card');
+          try { el.setConfig(cfg); } catch (e) { el.textContent = String(e); } el.style.cssText = 'display:none;position:absolute;inset:0;height:100%;--hv-safe-top:30px'; el.hass = hCur; bd.appendChild(el); return el; };
+        const gp = document.createElement('homeview-game-player'); gp.style.cssText = 'display:none;position:absolute;inset:0'; gp.day = dayG(); bd.appendChild(gp);
+        // Music | Game switcher (only while a game and music both play)
+        const sw = document.createElement('div'); sw.className = 'hv-npsw'; sw.setAttribute('data-no-sheet-drag', ''); sw.style.cssText = `position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:8;display:none;padding:3px;border-radius:20px;background:rgba(255,255,255,.14);gap:2px;font-family:${FONT}`;
+        sw.innerHTML = ['music', 'game'].map(k => `<span data-sw="${k}" style="display:flex;align-items:center;gap:7px;padding:0 16px;height:34px;border-radius:17px;font-size:15px;font-weight:600;cursor:pointer;color:rgba(235,235,245,.6)">${hvGpI(k === 'music' ? 'music' : 'pad').replace('class="ico"', 'style="width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"')}${k === 'music' ? 'Music' : 'Game'}</span>`).join('');
+        sw.addEventListener('click', e => { const t = e.target.closest('[data-sw]'); if (t) show(t.getAttribute('data-sw')); }); bd.appendChild(sw);
+        const paintSw = () => { sw.style.display = (view === 'music' && both) ? 'flex' : 'none'; sw.querySelectorAll('span').forEach(x => { const on = x.getAttribute('data-sw') === view; x.style.background = on ? 'rgba(255,255,255,.92)' : 'transparent'; x.style.color = on ? '#1c1c1e' : 'rgba(235,235,245,.6)'; }); };
+        const show = v => { view = v; if (v === 'music') mkEl(); if (el) el.style.display = v === 'music' ? 'block' : 'none'; gp.style.display = v === 'game' ? 'block' : 'none'; paintSw();
+          const host = ref.s && ref.s.host, day = v === 'game' && dayG(); if (host) { host.toggleAttribute('hv-day', day); const sh = host.shadowRoot && host.shadowRoot.querySelector('.sh'); if (sh) sh.style.setProperty('--sbg', v === 'game' ? (day ? '#f2f2f7' : '#000') : '#121218'); } };
+        const upd = h => { hCur = h; const gm = hvGame(h), mus = hvG4Music(this._config, h.states, gm), on = !!(gm && gm.active);
+          gp.music = mus ? { id: mus.id, title: mus.st.attributes.media_title || '', sub: mus.st.attributes.media_artist || mus.st.attributes.friendly_name || '', pic: mus.st.attributes.entity_picture ? (h.hassUrl ? h.hassUrl(mus.st.attributes.entity_picture) : mus.st.attributes.entity_picture) : '', playing: mus.st.state === 'playing' } : null;
+          both = on && !!mus; if (view === 'game' && !on) { if (mus) show('music'); else setTimeout(() => ref.s && ref.s.close(), 0); } else paintSw(); gp.hass = h; if (el) el.hass = h; };
+        gp.addEventListener('hv-gp-switch', e => show(e.detail === 'music' ? 'music' : 'game'));
+        ref.show = show; upd(this._hass); show(view);
+        return { set hass(h) { upd(h); } }; } });
+    if (s0) { ref.s = s0; ref.show(view); }
+    return s0; }
   _openTileSheet(cfg, o) { o = o || {}; const hub = this;
     const helpers = window.loadCardHelpers ? window.loadCardHelpers() : null;
     this._openSheet({ label: 'Enlarged view', bg: 'rgba(22,22,30,.72)', build: bd => {
@@ -10262,18 +10445,12 @@ class HVHubCard extends HTMLElement {
     else { const m = W >= 1000 ? 48 : 24; s = Math.min(1, (H - 100 - Math.max(48, o.pb)) / G0, (W - 2 * m - 340) / G0); const G = G0 * s; gl = Math.round(W - m - G); gt = Math.round(Math.max(o.pt + 56, (H - G) / 2 + 26)); lx = m; ly = gt; lw = Math.round(Math.min(380, gl - m - 32)); }
     s = Math.max(.5, s); const r = v => Math.round(v * s); return { s, port, C: r(150), g: r(24), I: r(104), lfs: Math.max(12, r(15)), lg: r(9), gl, gt, lx, ly, lw, G: 4 * r(150) + 3 * r(24), W, H, mL: lx, mR: port ? lx : (W >= 1000 ? 48 : 24), mT: port ? Math.round(Math.max(o.pt || 0, 8)) : ly, mB: Math.round(Math.max(o.pb || 24, 24)) }; }
   _g4Set(g, rows) { const w = this._w; if (!w) return; this.toggleAttribute('g4', !!g); this.toggleAttribute('g4p', !!(g && g.port)); this.toggleAttribute('g4sc', !!(g && rows > 4));
-    let l = w.querySelector('.g4l'), n = w.querySelector('.g4n'), pp = w.querySelector('.g4pp'), sc = w.querySelector('.g4scroll');
-    if (!g) { for (const x of [l, n, pp, sc]) if (x) x.remove(); clearInterval(this._g4iv); this._g4iv = 0; return; }
+    let l = w.querySelector('.g4l'), n = w.querySelector('.g4n'), pp = w.querySelector('.g4pp'), sc = w.querySelector('.g4scroll'), dt = w.querySelector('.g4pd');
+    if (!g) { for (const x of [l, n, pp, sc, dt]) if (x) x.remove(); clearInterval(this._g4iv); this._g4iv = 0; if (this._g4tf) { hvTimerPills.delete(this._g4tf); this._g4tf = null; } return; }
     const S = w.style, set = (k, v) => S.setProperty(k, v); set('--g4s', g.s.toFixed(3)); set('--g4gl', g.gl + 'px'); set('--g4gt', g.gt + 'px'); set('--g4lx', g.lx + 'px'); set('--g4ly', g.ly + 'px'); set('--g4lw', g.lw + 'px'); set('--g4G', g.G + 'px');
     if (!l) { l = document.createElement('div'); l.className = 'g4l'; l.innerHTML = '<div class="g4g"><div class="g1"></div><div class="g2"></div></div><div class="g4t"></div><div class="g4d"></div><div class="g4w"></div>'; l.setAttribute('data-g4', 'clock'); w.appendChild(l); this._g4Bind(l, 'clock_corner'); }
-    if (!n) { n = document.createElement('div'); n.className = 'g4n'; n.setAttribute('role', 'button'); n.tabIndex = 0; n.hidden = true; n.setAttribute('data-g4', 'pill'); w.appendChild(n);
-      n.addEventListener('click', e => { e.stopPropagation(); if (this._edit || (typeof hvHubArr !== 'undefined' && hvHubArr.hub === this)) return; const b = e.target.closest('button'), kind = n.dataset.k, id = n.dataset.e, h = this._hass;
-        if (b && id && h && kind === 'music') { h.callService('media_player', b.dataset.a === 'next' ? 'media_next_track' : 'media_play_pause', { entity_id: id }); return; }
-        if (kind === 'cook') { const apps = this._config.apps || [], i = apps.findIndex(a => a && a.kind === 'cooking'); if (i >= 0) this._runApp(null, i); return; }
-        if (kind === 'event') { hvOpenCalApp(this, (this._config.apps || []).find(a => a && a.kind === 'calendar')); return; }
-        const apps = this._config.apps || [], i = apps.findIndex(a => a && a.kind === 'now_playing'); if (i >= 0) this._runApp(null, i); else if (id) this._openMusicSheet({ kind: 'now_playing' }, [id]); });
-      n.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === n) { e.preventDefault(); n.click(); } });
-      this._g4Bind(n, 'pill_corner'); }
+    if (!n) { n = document.createElement('hv-actbar'); n.className = 'g4n'; n.tabIndex = 0; n.hidden = true; n.setAttribute('data-g4', 'pill'); n.innerHTML = '<div class="g4trk"></div>'; w.appendChild(n); this._g4BarBind(n); this._g4Bind(n, 'pill_corner'); }
+    if (!dt) { dt = document.createElement('div'); dt.className = 'g4pd'; dt.hidden = true; dt.setAttribute('aria-hidden', 'true'); w.appendChild(dt); }
     if (!pp) { pp = document.createElement('div'); pp.className = 'g4pp'; pp.setAttribute('role', 'tablist'); w.appendChild(pp);
       pp.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); const ap = w.querySelector('.apps.hg');
         if (b.dataset.pg === 'swipe') { if (typeof hvOpenButtonsPage === 'function') hvOpenButtonsPage(); return; }
@@ -10288,6 +10465,8 @@ class HVHubCard extends HTMLElement {
       if (ap && ap.parentNode === sc) w.appendChild(ap);
       sc.remove(); sc = null;
     }
+    { const inSc = !!(g.port && g.W >= 700 && sc); for (const x of [n, dt]) if (x) { if (inSc && x.parentNode !== sc) sc.appendChild(x); else if (!inSc && x.parentNode !== w) w.appendChild(x); } }
+    if (!this._g4tf) { this._g4tf = () => { try { if (this.isConnected) this._g4Bar(); } catch (e) {} }; hvTimerPills.add(this._g4tf); }
     if (ap && !ap._g4sc) { ap._g4sc = true; ap.addEventListener('scroll', () => this._g4Pill(), { passive: true }); }
     this._g4G = g; this._g4Rows = rows; this._g4Pill(); this._g4Paint(); this._g4Cal();
     if (!this._g4iv) this._g4iv = setInterval(() => { if (!this.isConnected) { clearInterval(this._g4iv); this._g4iv = 0; return; } this._g4Paint(); }, 1000);
@@ -10307,60 +10486,109 @@ class HVHubCard extends HTMLElement {
     if (ws && !UNAVAILABLE.includes(ws.state)) { const cond = ws.state, tmp = Number(ws.attributes.temperature), ic = cond === 'partlycloudy' ? 'partly-cloudy' : cond === 'clear-night' ? 'night' : cond === 'exceptional' ? 'alert' : cond;
       set(l.querySelector('.g4w'), `<ha-icon icon="mdi:weather-${esc(ic)}"></ha-icon>${isFinite(tmp) ? Math.round(tmp) + '° · ' : ''}${esc((typeof HV_SS_COND !== 'undefined' && HV_SS_COND[cond]) || cond)}`); } else set(l.querySelector('.g4w'), '');
     if (n) this._g4PaintPill(n, S); this._g4Place(); }
+  // ---- Activity Bar: one full 358 x 83 bar per running activity (timer, cooking, game, music) in a looping swipe carousel with page dots under it
+  _g4BarBind(n) {
+    let d = null; const arr = () => typeof hvHubArr !== 'undefined' && hvHubArr.hub === this;
+    n.addEventListener('click', e => { if (this._edit || arr()) return; e.stopPropagation(); if (n._swiped && Date.now() - n._swiped < 400) return;
+      const s = e.target.closest && e.target.closest('.g4s'); if (s) this._g4Tap(s, e.target.closest('button')); });
+    n.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === n) { e.preventDefault(); const s = n.querySelector('.g4s'); if (s) this._g4Tap(s, null); }
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') this._g4Go(n, e.key === 'ArrowRight' ? 1 : -1); });
+    n.addEventListener('pointerdown', e => { d = null; const car = n._car; if (!car || car.keys.length < 2 || car.anim || this._edit || arr() || (e.button != null && e.button > 0) || e.isPrimary === false) return; d = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false, t: Date.now(), dx: 0, dir: 0 }; car.d = d; });
+    n.addEventListener('pointermove', e => { const car = n._car; if (!d || !car || e.pointerId !== d.id) return; const dx = e.clientX - d.x, dy = e.clientY - d.y;
+      if (!d.on) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { d = car.d = null; return; } if (Math.abs(dx) < 6) return; d.on = true; d.dir = dx < 0 ? 1 : -1; try { n.setPointerCapture(e.pointerId); } catch (x) {} this._g4Prep(n, d.dir); }
+      d.dx = dx; const c = d.dir > 0 ? Math.max(-358, Math.min(0, dx)) : -358 + Math.max(0, Math.min(358, dx)); n.firstElementChild.style.transform = `translateX(${c}px)`; });
+    const end = e => { const car = n._car; if (!d || !car || (e && e.pointerId !== d.id)) return; const s = d; d = car.d = null; if (!s.on) return; try { n.releasePointerCapture(s.id); } catch (x) {}
+      const mv = s.dir > 0 ? -s.dx : s.dx, v = mv / Math.max(1, Date.now() - s.t); n._swiped = Date.now(); this._g4Fin(n, mv > 70 || (v > 0.4 && mv > 30)); };
+    n.addEventListener('pointerup', end); n.addEventListener('pointercancel', end); }
+  _g4Tap(s, b) { const kind = s.dataset.k, id = s.dataset.e, h = this._hass, a = b && b.dataset.a;
+    if (kind === 'music') { if (b && id && h) { h.callService('media_player', a === 'next' ? 'media_next_track' : 'media_play_pause', { entity_id: id }); return; } this._g4OpenMusic(id, 'music'); return; }
+    if (kind === 'timer') { if (a === 'pp') { if (HVTM.st && HVTM.st.paused != null) HVTM.resume(); else HVTM.pause(); this._g4Bar(); return; } if (a === 'add') { HVTM.add(60); this._g4Bar(); return; } HVTM.show(); return; }
+    if (kind === 'game') { this._g4OpenMusic(id, 'game'); return; }
+    if (kind === 'cook') { const apps = this._config.apps || [], i = apps.findIndex(x => x && x.kind === 'cooking'); if (i >= 0) this._runApp(null, i); return; }
+    if (kind === 'event') hvOpenCalApp(this, (this._config.apps || []).find(x => x && x.kind === 'calendar')); }
+  _g4OpenMusic(id, mode) { this._npMode = mode; const apps = this._config.apps || [], i = apps.findIndex(a => a && a.kind === 'now_playing'); if (i >= 0) this._runApp(null, i); else if (id) this._openMusicSheet({ kind: 'now_playing' }, [id], mode); this._npMode = null; }
+  _g4Dots(mid) { const n = this._w && this._w.querySelector('.g4n'), dt = this._w && this._w.querySelector('.g4pd'), car = n && n._car; if (!dt || !car) return; const N = car.keys.length; dt.hidden = N < 2 || n.hidden;
+    if (dt._n !== N) { dt._n = N; dt.innerHTML = '<i></i>'.repeat(N); }
+    [...dt.children].forEach((x, j) => { x.classList.toggle('on', !mid && j === car.i); x.classList.toggle('mid', !!mid && (j === car.i || j === car.to)); }); }
+  _g4Mount(n, i) { const car = n._car, trk = n.firstElementChild, el = car.pool.get(car.keys[i]); if (!el) return; car.i = i; car.key = car.keys[i]; car.to = null; trk.style.transition = 'none'; trk.style.transform = ''; trk.replaceChildren(el); this._g4Dots(false); }
+  _g4Prep(n, dir) { const car = n._car, trk = n.firstElementChild, N = car.keys.length, to = (car.i + dir + N) % N, cur = car.pool.get(car.keys[car.i]), nx = car.pool.get(car.keys[to]); if (!cur || !nx) return;
+    car.to = to; car.dir = dir; trk.style.transition = 'none'; if (dir > 0) { trk.replaceChildren(cur, nx); trk.style.transform = 'translateX(0px)'; } else { trk.replaceChildren(nx, cur); trk.style.transform = 'translateX(-358px)'; } this._g4Dots(true); }
+  _g4Fin(n, commit) { const car = n._car, trk = n.firstElementChild, dir = car.dir || 1; car.anim = true; void trk.offsetWidth;
+    trk.style.transition = 'transform .28s cubic-bezier(.2,.8,.2,1)'; trk.style.transform = `translateX(${commit ? (dir > 0 ? -358 : 0) : (dir > 0 ? 0 : -358)}px)`;
+    clearTimeout(car.tm); car.tm = setTimeout(() => { car.anim = false; const j = commit && car.to != null ? car.to : car.i; this._g4Mount(n, Math.min(j, car.keys.length - 1)); this._g4Bar(); }, 300); }
+  _g4Go(n, dir) { const car = n._car; if (!car || car.keys.length < 2 || car.anim) return; this._g4Prep(n, dir); this._g4Fin(n, true); }
+  _g4Fill(el, a) { const h = this._hass, S = (h && h.states) || {}, url = u => u ? (h && h.hassUrl ? h.hassUrl(u) : u) : '';
+    const T = (sel, v) => { const x = el.querySelector(sel); if (x && x._v !== v) { x._v = v; x.textContent = v; } }, A = (sel, u) => { const x = el.querySelector(sel); if (x && x._u !== u) { x._u = u; x.style.backgroundImage = u ? `url("${String(u).replace(/"/g, '%22')}")` : ''; } };
+    const sig = k => { if (el._sig !== k) { el._sig = k; return true; } return false; }, base = (cls, inner) => { el.className = 'g4s' + (cls ? ' ' + cls : ''); el.innerHTML = inner; };
+    el.dataset.k = a.kind; el.dataset.e = a.id || '';
+    if (a.kind === 'music') { const at = a.st.attributes, rx = hvAirplayRx(a.st), pl = a.st.state === 'playing';
+      if (sig(`m|${a.id}|${rx}|${pl}`)) base('', `<span class="ga"><span class="gart"></span></span><span class="tx"><b class="t1"></b><small class="t2"></small></span>` + (rx ? '' : `<span class="ct"><button data-a="pp" aria-label="${pl ? 'Pause' : 'Play'}">${pl ? HV_G4_SVG.pause : HV_G4_SVG.play}</button><button data-a="next" aria-label="Next track">${HV_G4_SVG.next}</button></span>`));
+      T('.t1', String(at.media_title || '')); T('.t2', String(at.media_artist || at.friendly_name || '')); A('.gart', url(at.entity_picture)); el.dataset.l = `Now playing: ${at.media_title}`; return; }
+    if (a.kind === 'game') { const gm = a.gm, c = gm.active; if (sig('g')) base('gm', `<span class="ga"><span class="gart"></span><span class="avt"></span></span><span class="tx"><b class="t1"></b><small class="t2"></small></span><span class="el"></span>`);
+      T('.t1', c.title); T('.t2', [gm.onlineId, c.name].filter(Boolean).join(' · ')); T('.el', c.since ? hvGameFmt(Date.now() - c.since) : ''); A('.gart', c.pic || gm.now); const av = el.querySelector('.avt');
+      if (av && av._u !== gm.avatar) { av._u = gm.avatar; av.style.backgroundImage = gm.avatar ? `url("${String(gm.avatar).replace(/"/g, '%22')}")` : ''; av.innerHTML = gm.avatar ? '' : HV_GP_AV; } el.dataset.e = c.id; el.dataset.l = `Playing ${c.title} on ${c.name}`; return; }
+    if (a.kind === 'timer') { const s = HVTM.st, left = HVTM.left(), pa = s.paused != null, R = 25.5, C = 2 * Math.PI * R;
+      if (sig(`t|${pa}`)) base('tmr', `<span class="ga tring"><svg class="rg" viewBox="0 0 57 57" aria-hidden="true"><circle cx="28.5" cy="28.5" r="${R}" fill="none" stroke="rgba(127,127,140,.28)" stroke-width="6"/><circle class="fg" cx="28.5" cy="28.5" r="${R}" fill="none" stroke="var(--g4ac)" stroke-width="6" stroke-linecap="round"/></svg><span class="c">${hvGpI('timer')}</span></span><span class="tx"><b class="t1"></b><small class="t2"></small></span><span class="ct"><button data-a="pp" aria-label="${pa ? 'Resume' : 'Pause'}">${pa ? HV_G4_SVG.play : HV_G4_SVG.pause}</button><button data-a="add" class="p1" aria-label="Add one minute">+1</button></span>`);
+      T('.t1', s.label || 'Timer'); T('.t2', `${hvFmtLeft(left)} left`); const fg = el.querySelector('.fg'), fr = Math.max(0, Math.min(1, left / Math.max(1, s.total * 1000))); if (fg) fg.setAttribute('stroke-dasharray', `${(C * fr).toFixed(1)} ${C.toFixed(1)}`);
+      el.dataset.l = `Timer ${s.label || ''}: ${hvFmtLeft(left)} left`; return; }
+    if (a.kind === 'cook') { const r = a, tm = r.timer, left = tm ? (typeof HVCOOK !== 'undefined' ? HVCOOK.left(tm) : 0) : 0, cap = r.steps ? `Cooking · Step ${r.step + 1} of ${r.steps}` : 'Cooking', sub = tm && !tm.done ? (typeof hvCookFmt === 'function' ? hvCookFmt(left) : '') : '';
+      if (sig('c')) base('', `<span class="ga"><span class="gart ck">${HV_G4_SVG.flame}</span></span><span class="tx"><b class="t1"></b><small class="t2"></small></span>`);
+      T('.t1', r.text || r.name || 'Cooking'); T('.t2', [cap, sub, sub && r.name ? r.name : ''].filter(Boolean).join(' · ')); el.dataset.l = cap + ': ' + (r.text || r.name || ''); return; }
+    if (a.kind === 'event') { const e = a.ev, tms = e._s ? hvCalFmtTime(h, e._s) : ''; if (sig('e')) base('', `<span class="ga"><span class="gart ck ev">${HV_G4_SVG.cal}</span></span><span class="tx"><b class="t1"></b><small class="t2"></small></span>`);
+      T('.t1', e.summary || e.title || 'Event'); T('.t2', 'Up next' + (tms ? ' · ' + tms : '')); el.dataset.l = 'Up next: ' + (e.summary || e.title || 'Event'); return; }
+    if (sig('p')) base('', `<span class="tx"><b class="t1"></b><small class="t2"></small></span>`); T('.t1', 'Nothing running'); T('.t2', 'Up next'); el.dataset.l = 'Up next'; }
+  _g4Bar() { const w = this._w, n = w && w.querySelector('.g4n'); if (!n || !this.hasAttribute('g4')) return; this._g4PaintPill(n, (this._hass && this._hass.states) || {}); this._g4Place(); }
   _g4PaintPill(n, S) {
-    const arr = typeof hvHubArr !== 'undefined' && hvHubArr.hub === this, st = hvG4Status(this, this._g4Evs), set = (el, v) => { if (el && el._v !== v) { el._v = v; el.innerHTML = v; } };
-    if (!st) {
-      n.dataset.k = ''; n.dataset.e = ''; n.classList.toggle('ph', !!arr); n.classList.remove('ev', 'ck');
-      n.hidden = !arr; if (!arr) return;
-      n.setAttribute('aria-label', 'Up next'); set(n, `<span class="bar"></span><span class="tx"><span class="cap">Up next</span><b>Nothing running</b></span>`); return;
-    }
-    n.hidden = false; n.classList.toggle('ph', false); n.classList.toggle('ev', st.kind === 'event'); n.classList.toggle('ck', st.kind === 'cook');
-    if (st.kind === 'cook') {
-      const r = st, tm = r.timer, left = tm ? (typeof HVCOOK !== 'undefined' ? HVCOOK.left(tm) : 0) : 0;
-      const cap = r.steps ? `Cooking · Step ${r.step + 1} of ${r.steps}` : 'Cooking', sub = tm && !tm.done ? (typeof hvCookFmt === 'function' ? hvCookFmt(left) : '') : '';
-      n.dataset.k = 'cook'; n.dataset.e = ''; n.setAttribute('aria-label', cap + ': ' + (r.text || r.name || ''));
-      set(n, `<span class="ico" aria-hidden="true">${HV_G4_SVG.flame}</span><span class="tx"><span class="cap">${esc(cap)}</span><b>${esc(r.text || r.name || 'Cooking')}</b>${sub ? `<small>${esc(sub)}${r.name ? ' · ' + esc(r.name) : ''}</small>` : (r.name ? `<small>${esc(r.name)}</small>` : '')}</span>`); return;
-    }
-    if (st.kind === 'event') {
-      const e = st.ev, title = e.summary || e.title || 'Event', loc = e.location || '', tms = e._s ? hvCalFmtTime(this._hass, e._s) : '';
-      n.dataset.k = 'event'; n.dataset.e = ''; n.setAttribute('aria-label', 'Up next: ' + title);
-      set(n, `<span class="bar" style="background:${esc(e._color || '#0a84ff')}"></span><span class="tx"><span class="cap">Up next${tms ? ' · ' + esc(tms) : ''}</span><b>${esc(title)}</b>${loc ? `<small>${esc(loc)}</small>` : ''}</span><span class="ico" aria-hidden="true">${HV_G4_SVG.cal}</span>`); return;
-    }
-    const id = st.id, a = st.st.attributes, pic = a.entity_picture ? (this._hass.hassUrl ? this._hass.hassUrl(a.entity_picture) : a.entity_picture) : '';
-    n.dataset.k = 'music'; n.dataset.e = id; n.setAttribute('aria-label', `Now playing: ${a.media_title}`);
-    set(n, `<span class="art"${pic ? ` style="background-image:url('${esc(pic)}')"` : ''}></span><span class="tx"><b>${esc(a.media_title)}</b><small>${esc(a.media_artist || a.friendly_name || '')}</small></span>`
-      + (hvAirplayRx(st.st) ? '' : `<button data-a="pp" aria-label="${st.st.state === 'playing' ? 'Pause' : 'Play'}">${st.st.state === 'playing' ? HV_G4_SVG.pause : HV_G4_SVG.play}</button><button data-a="next" aria-label="Next track">${HV_G4_SVG.next}</button>`));
+    const arr = typeof hvHubArr !== 'undefined' && hvHubArr.hub === this, car = n._car || (n._car = { i: 0, key: '', keys: [], pool: new Map(), anim: false, d: null, to: null, dir: 1 });
+    let acts = hvG4Acts(this, this._g4Evs); if (!acts.length && arr) acts = [{ kind: 'ph', key: 'ph' }];
+    if (!acts.length) { n.hidden = true; n.dataset.k = ''; n.dataset.e = ''; car.keys = []; car.key = ''; this._g4Dots(false); return; }
+    n.hidden = false; n.classList.toggle('ph', acts[0].kind === 'ph'); car.keys = acts.map(a => a.key);
+    for (const k of [...car.pool.keys()]) if (!car.keys.includes(k)) car.pool.delete(k);
+    for (const a of acts) { let el = car.pool.get(a.key); if (!el) { el = document.createElement('div'); el.className = 'g4s'; car.pool.set(a.key, el); } this._g4Fill(el, a); }
+    if (!car.anim && !(car.d && car.d.on)) { let i = car.keys.indexOf(car.key); if (i < 0) i = Math.min(car.i, car.keys.length - 1); const trk = n.firstElementChild;
+      if (car.key !== car.keys[i] || trk.children.length !== 1 || trk.firstElementChild !== car.pool.get(car.keys[i])) this._g4Mount(n, i); else { car.i = i; this._g4Dots(false); } }
+    const cur = car.pool.get(car.keys[car.i]); if (cur) { n.dataset.k = cur.dataset.k; n.dataset.e = cur.dataset.e; n.setAttribute('aria-label', cur.dataset.l || ''); n.setAttribute('role', 'group'); }
   }
   // Place the clock and the pill on their corners. Same corner: clock above the pill, with a 16 px gap.
   _g4Place() {
     const w = this._w, g = this._g4G, c = this._config; if (!w || !g || this._g4Dragging) return;
-    const l = w.querySelector('.g4l'), n = w.querySelector('.g4n'); if (!l) return;
-    const W = g.W || w.clientWidth, H = g.H || w.clientHeight, wr = Math.round(Math.min(g.lw, Math.max(200, 380 * g.s)));
-    const cc = hvG4CornerRead(this, 'clock_corner', 'tl'), pc = hvG4CornerRead(this, 'pill_corner', 'bl');
+    const l = w.querySelector('.g4l'), n = w.querySelector('.g4n'), dt = w.querySelector('.g4pd'); if (!l) return;
+    // Activity Bar: 358 x 83 (radius 26). Landscape / phone: left edge on the clock text, 60 px (landscape) / 33 px (phone) above the bottom, page dots under it.
+    // iPad portrait: top-right, vertically centred on the big clock digits, right edge on the grid / calendar card.
+    const W = g.W || w.clientWidth, H = g.H || w.clientHeight, wr = Math.round(Math.min(g.lw, Math.max(200, 380 * g.s))), BW = 358, BH = 83;
+    const tab = !!(g.port && W >= 700), vis = !!(n && !n.hidden), dots = !!(dt && !dt.hidden && vis);
+    const cc = hvG4CornerRead(this, 'clock_corner', 'tl'), pc = tab ? 'tr' : hvG4CornerRead(this, 'pill_corner', 'bl');
     l.dataset.corner = cc; if (n) n.dataset.corner = pc;
-    const ch = Math.max(l.offsetHeight || 0, Math.round(220 * g.s)), ph = Math.round(88 * g.s), gap = Math.round(16 * g.s);
+    const ch = Math.max(l.offsetHeight || 0, Math.round(220 * g.s)), gap = Math.round(16 * g.s), blk = BH + (dots ? 16 : 0), bm = g.port && W < 700 ? 33 : 60;
     const leftOf = corner => (corner === 'tl' || corner === 'bl') ? g.mL : Math.max(0, W - g.mR - wr);
+    const pLeftOf = corner => (corner === 'tl' || corner === 'bl') ? g.mL : Math.max(0, W - g.mR - BW);
     const topOf = (corner, h) => (corner === 'tl' || corner === 'tr') ? g.mT : Math.max(0, H - g.mB - h);
-    let cTop = topOf(cc, ch), pTop = n && !n.hidden ? topOf(pc, ph) : 0, cLeft = leftOf(cc), pLeft = leftOf(pc);
-    // Portrait: the clock is a scrolling header, so do not stack a floating pill under a phantom clock position.
-    if (!g.port && n && !n.hidden && cc === pc) {
+    const pTopOf = corner => (corner === 'tl' || corner === 'tr') ? g.mT : Math.max(0, H - bm - BH);
+    let cTop = topOf(cc, ch), pTop = vis ? pTopOf(pc) : 0, cLeft = leftOf(cc), pLeft = pLeftOf(pc);
+    // Portrait: the clock is a scrolling header, so do not stack a floating bar under a phantom clock position.
+    if (!g.port && vis && cc === pc) {
       if (cc === 'tl' || cc === 'tr') pTop = cTop + ch + gap;
       else cTop = pTop - ch - gap;
       if (cTop < 0) { cTop = 0; pTop = cTop + ch + gap; }
-      if (n && pTop + ph > H) { pTop = H - ph; cTop = pTop - ch - gap; }
+      if (pTop + BH > H) { pTop = H - BH; cTop = pTop - ch - gap; }
     }
     const put = (el, x, y) => { if (!el) return; el.style.left = Math.round(x) + 'px'; el.style.top = Math.round(y) + 'px'; el.style.width = wr + 'px'; el.style.right = 'auto'; el.style.bottom = 'auto'; };
+    const putN = (x, y) => { if (!n) return; n.style.left = Math.round(x) + 'px'; n.style.top = Math.round(y) + 'px'; n.style.width = ''; n.style.right = 'auto'; n.style.bottom = 'auto';
+      if (dt) { dt.style.left = Math.round(x) + 'px'; dt.style.top = Math.round(y + BH + 8) + 'px'; } };
     if (g.port) {
-      // Portrait: the clock is the scrolling header (left/right from the corner). The pill stays a floating 4-corner overlay.
+      // Portrait: the clock is the scrolling header (left/right from the corner).
       l.style.left = l.style.top = l.style.right = l.style.bottom = '';
       l.style.width = wr + 'px';
       l.style.marginLeft = (cc === 'tr' || cc === 'br') ? 'auto' : '0';
       l.style.marginRight = (cc === 'tr' || cc === 'br') ? '0' : 'auto';
-      l.dataset.corner = cc; if (n) put(n, pLeft, pTop);
-      this._g4FlowPort(cTop, ch, n && !n.hidden ? pTop : null, ph, H, cc, pc);
+      l.dataset.corner = cc;
+      if (tab) { const sc = w.querySelector('.g4scroll'), t = l.querySelector('.g4t');
+        if (sc && t && n && n.parentNode === sc) { const sr = sc.getBoundingClientRect(), tr = t.getBoundingClientRect(); putN(W - g.mR - BW, tr.top - sr.top + sc.scrollTop + tr.height / 2 - BH / 2); } }
+      else putN(pLeft, pTop);
+      this._g4FlowPort(cTop, ch, (!tab && vis) ? pTop : null, blk, H, cc, pc);
       return;
     }
-    put(l, cLeft, cTop); if (n) put(n, pLeft, pTop);
+    put(l, cLeft, cTop); putN(pLeft, pTop);
   }
   // Portrait only: inset the scrollport below the top chrome (and a top-corner pill) and above the bottom safe area. The header lives in that scroller, so it is not sticky. If the packed rows would leave a dead band on the first screen, grow the row height so the last row reaches the safe area; a taller grid keeps square cells and scrolls.
   _g4FlowPort(cTop, ch, pTop, ph, H, cc, pc) {
