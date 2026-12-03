@@ -10453,11 +10453,11 @@ class HVHubCard extends HTMLElement {
     this._hwPaint(true); }
   // ---- home_style: grid4 (V2): the strict 4 × 4 grid's geometry, its clock block, status pill (4 corners) and page pill
   _g4Geo(o) { const W = this.getBoundingClientRect().width || o.Wc, H = o.H, port = H > W * 1.05, G0 = 672; let s, gl, gt, lx, ly, lw;
-    if (port) { const pad = 16; s = Math.max(.5, (W - 2 * pad) / G0); const G = G0 * s; gl = pad; lx = pad; ly = 0; lw = Math.round(W - 2 * pad);
-      // Portrait fill: scale the 4 x 4 cells to the width minus even 16 px padding (s may be > 1 on a tablet). The header is in the flow of the scroller, so gt is 0.
+    if (port) { const pad = 16, raw = (W - 2 * pad) / G0, fit50 = 4 * 75 + 3 * 12 + 2 * pad; s = raw >= .5 || W + 8 >= fit50 ? Math.max(.5, raw) : Math.max(.4, raw); const G = G0 * s; gl = pad; lx = pad; ly = 0; lw = Math.round(W - 2 * pad);
+      // Portrait fill: scale the 4 x 4 cells to the width minus even 16 px padding (s may be > 1 on a tablet). The header is in the flow of the scroller, so gt is 0. Below 0.5 only when the 0.5 grid would overflow a narrow phone card.
       gt = 0; }
     else { const m = W >= 1000 ? 48 : 24; s = Math.min(1, (H - 100 - Math.max(48, o.pb)) / G0, (W - 2 * m - 340) / G0); const G = G0 * s; gl = Math.round(W - m - G); gt = Math.round(Math.max(o.pt + 56, (H - G) / 2 + 26)); lx = m; ly = gt; lw = Math.round(Math.min(380, gl - m - 32)); }
-    s = Math.max(.5, s); const r = v => Math.round(v * s); return { s, port, C: r(150), g: r(24), I: r(104), lfs: Math.max(12, r(15)), lg: r(9), gl, gt, lx, ly, lw, G: 4 * r(150) + 3 * r(24), W, H, mL: lx, mR: port ? lx : (W >= 1000 ? 48 : 24), mT: port ? Math.round(Math.max(o.pt || 0, 8)) : ly, mB: Math.round(Math.max(o.pb || 24, 24)) }; }
+    if (!port || s >= .5) s = Math.max(.5, s); const r = v => Math.round(v * s); return { s, port, C: r(150), g: r(24), I: r(104), lfs: Math.max(12, r(15)), lg: r(9), gl, gt, lx, ly, lw, G: 4 * r(150) + 3 * r(24), W, H, mL: lx, mR: port ? lx : (W >= 1000 ? 48 : 24), mT: port ? Math.round(Math.max(o.pt || 0, 8)) : ly, mB: Math.round(Math.max(o.pb || 24, 24)) }; }
   _g4Set(g, rows) { const w = this._w; if (!w) return; this.toggleAttribute('g4', !!g); this.toggleAttribute('g4p', !!(g && g.port)); this.toggleAttribute('g4sc', !!(g && rows > 4));
     let l = w.querySelector('.g4l'), n = w.querySelector('.g4n'), pp = w.querySelector('.g4pp'), sc = w.querySelector('.g4scroll'), dt = w.querySelector('.g4pd');
     if (!g) { for (const x of [l, n, pp, sc, dt]) if (x) x.remove(); clearInterval(this._g4iv); this._g4iv = 0; if (this._g4tf) { hvTimerPills.delete(this._g4tf); this._g4tf = null; } return; }
@@ -10632,6 +10632,8 @@ class HVHubCard extends HTMLElement {
     const rows = this._g4Rows || 0, l = w.querySelector('.g4l'), clockH = l ? l.offsetHeight : Math.round(224 * g.s), gap = 16;
     const natural = clockH + gap + rows * g.C + Math.max(0, rows - 1) * g.g, avail = Math.max(0, H - st - sb - sbb);
     let R = g.C; if (rows > 0 && natural < avail) R = Math.max(g.C, Math.round((avail - (clockH + gap + Math.max(0, rows - 1) * g.g)) / rows));
+    // Phones only: when the bottom Activity Bar is shown, shrink row height if needed so no tile hit box overlaps or touches the bar. The bar itself is not moved or resized. iPad is unchanged (pTop is not passed).
+    if (pTop != null && (pc === 'bl' || pc === 'br') && rows > 0 && avail > 0) { const fit = Math.floor((avail - (clockH + gap + Math.max(0, rows - 1) * g.g)) / rows); if (fit < R) R = Math.max(44, fit); }
     w.style.setProperty('--gr', R + 'px');
   }
   _g4Bind(el, key) {
