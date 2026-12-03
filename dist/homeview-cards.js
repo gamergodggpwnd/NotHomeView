@@ -10554,7 +10554,7 @@ class HVHubCard extends HTMLElement {
     const w = this._w, g = this._g4G, c = this._config; if (!w || !g || this._g4Dragging) return;
     const l = w.querySelector('.g4l'), n = w.querySelector('.g4n'), dt = w.querySelector('.g4pd'); if (!l) return;
     // Activity Bar: 358 x 83 (radius 26). iPad landscape left 48 / top 677; iPhone left 28 / top 728 (spec; greeting/clock text may still start at 16).
-    // iPad portrait 820x1180: left 425, top 232.5 (right 783), page dots under it at top 323.5.
+    // iPad portrait: right edge follows the app grid / calendar; on 820x1180 that is left 446, top 232.5, dots under the bar.
     const W = g.W || w.clientWidth, H = g.H || w.clientHeight, wr = Math.round(Math.min(g.lw, Math.max(200, 380 * g.s))), BW = 358, BH = 83;
     const tab = !!(g.port && W >= 700), vis = !!(n && !n.hidden), dots = !!(dt && !dt.hidden && vis);
     const cc = hvG4CornerRead(this, 'clock_corner', 'tl'), pc = tab ? 'tr' : hvG4CornerRead(this, 'pill_corner', 'bl');
@@ -10585,8 +10585,10 @@ class HVHubCard extends HTMLElement {
       if (tab) { const sc = w.querySelector('.g4scroll'), t = l.querySelector('.g4t');
         if (sc && t && n && n.parentNode === sc) {
           const sr = sc.getBoundingClientRect();
-          // Approved 820x1180 box: left 425, top 232.5 (right 783, cy 274). Other tablet portrait: 37px inset, centred on the clock.
-          const x = (W === 820 && H === 1180) ? (425 - sr.left + sc.scrollLeft) : (W - 37 - BW - sr.left + sc.scrollLeft);
+          const grid = w.querySelector('.apps.hg') || w.querySelector('.apps') || w.querySelector('.pcal');
+          const gr = grid ? grid.getBoundingClientRect().right : (W - (g.mR || 16));
+          // Right edge follows the live grid (820x1180: 804 → left 446). Keep top 232.5 on that size; otherwise centre on the clock.
+          const x = gr - BW - sr.left + sc.scrollLeft;
           const y = (W === 820 && H === 1180) ? (232.5 - sr.top + sc.scrollTop) : (t.getBoundingClientRect().top - sr.top + sc.scrollTop + t.getBoundingClientRect().height / 2 - BH / 2);
           putN(x, y);
         } }
