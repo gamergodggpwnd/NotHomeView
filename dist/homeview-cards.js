@@ -8564,6 +8564,81 @@ const hvGhRel = { key: 'hvGhRel', url: 'https://api.github.com/repos/gamergodggp
       .then(j => { const v = { t: Date.now(), tag: String(j.tag_name || ''), name: String(j.name || j.tag_name || ''), url: String(j.html_url || '') }; mhLs.set(this.key, v); return v.tag ? v : null; })
       .catch(() => { if (c) mhLs.set(this.key, Object.assign({}, c, { t: Date.now() })); return this.get(); }).finally(() => { this.p = null; }); return this.p; } };
 const hvUpdCount = hass => hvUpdList(hass).length + (!hvUpdHasNhv(hass) && hvGhRel.newer() ? 1 : 0);
+/* Recently Updated (Settings › General › Software Update): the last 10
+   installed_version changes, newest first, each as "previous → new".
+   Home Assistant: read-only history of update.* entities when the recorder
+   has it. NotHomeView: release list baked from the changelog / tags.
+   Hide the section when there is nothing to show. */
+const HV_NHV_RELEASES = [
+  { v: '1.0.0', t: '2026-10-20T00:00:00' },
+  { v: '1.0.1', t: '2026-10-21T00:00:00' },
+  { v: '1.30.7', t: '2026-10-25T00:00:00' },
+  { v: '1.31.0', t: '2026-10-26T00:00:00' },
+  { v: '1.31.1', t: '2026-10-26T12:00:00' },
+  { v: '1.31.2', t: '2026-10-26T18:00:00' },
+  { v: '1.5', t: '2026-10-31T00:00:00' },
+  { v: '1.6', t: '2026-11-05T00:00:00' },
+  { v: '1.6.1', t: '2026-11-06T00:00:00' },
+  { v: '1.7', t: '2026-11-08T00:00:00' },
+  { v: '2.0', t: '2026-11-13T21:58:41' }
+];
+const hvUpdNormV = v => String(v == null ? '' : v).trim().replace(/^v(?=\d)/i, '');
+const hvUpdHistName = (eid, s) => {
+  const n = hvUpdName(s) || eid || '';
+  if (/nothomeview/i.test(eid + ' ' + n)) return 'NotHomeView';
+  if (/home_assistant_core_update$/.test(eid) || /^home assistant core$/i.test(n)) return 'Home Assistant';
+  if (/operating_system|_os_update$/.test(eid) || /operating system/.test(String(n).toLowerCase())) return 'Home Assistant OS';
+  if (/supervisor/.test(eid) || /supervisor/i.test(n)) return 'Home Assistant Supervisor';
+  return String(n).replace(/\s+update$/i, '') || eid;
+};
+function hvUpdHistFromGroups(groups) {
+  const rows = [];
+  for (const group of groups || []) {
+    if (!group || !group.length) continue;
+    const eid0 = group[0].entity_id || '';
+    if (/_firmware$/.test(eid0)) continue;
+    let prev = '';
+    for (const stt of group) {
+      const inst = hvUpdNormV((stt.attributes || {}).installed_version);
+      if (!inst) continue;
+      if (prev && prev !== inst) rows.push({ name: hvUpdHistName(stt.entity_id || eid0, stt), from: prev, to: inst, t: stt.last_changed || stt.last_updated || '' });
+      prev = inst;
+    }
+  }
+  return rows;
+}
+function hvUpdNhvRows(releases) {
+  const hook = (typeof window !== 'undefined') ? window.__hvNhvReleases : null;
+  const rel = releases || hook || HV_NHV_RELEASES;
+  const rows = [];
+  for (let i = 1; i < rel.length; i++) {
+    const a = hvUpdNormV(rel[i - 1].v), b = hvUpdNormV(rel[i].v);
+    if (a && b && a !== b) rows.push({ name: 'NotHomeView', from: a, to: b, t: rel[i].t || '' });
+  }
+  return rows;
+}
+function hvUpdRecentList(haRows, nhvReleases) {
+  const inj = (typeof window !== 'undefined') ? window.__hvUpdHist : null;
+  const ha = inj && Array.isArray(inj.rows) ? inj.rows : (haRows || []);
+  const nhvOff = !!(inj && inj.nhv === false);
+  // Bundle history is the source of truth for NotHomeView (Your versions shows the
+  // pinned bundle, which can be ahead of the HACS update entity).
+  const rows = ha.filter(r => nhvOff || !r || r.name !== 'NotHomeView').concat(nhvOff ? [] : hvUpdNhvRows(nhvReleases));
+  rows.sort((a, b) => String(b.t || '').localeCompare(String(a.t || '')));
+  const out = [], seen = new Set();
+  for (const r of rows) {
+    if (!r || !r.from || !r.to) continue;
+    const k = String(r.name || '') + '|' + r.from + '|' + r.to;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(r);
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+if (typeof window !== 'undefined') window.hvUpdRecentList = hvUpdRecentList;
+
+
 const hvUpdBusy = s => { const a = (s && s.attributes) || {}; return a.in_progress === true || typeof a.in_progress === 'number'; };
 const hvUpdPct = s => { const a = (s && s.attributes) || {}, p = a.update_percentage != null ? Number(a.update_percentage) : typeof a.in_progress === 'number' ? a.in_progress : NaN; return isNaN(p) ? null : Math.max(0, Math.min(100, p)); };
 const HV_ABOUT_CSS = `
@@ -8887,6 +8962,32 @@ function hvOpenSettings(hub, app, from, goTo) {
   const uIcon = (x, big) => { const a = x.attributes || {}, r = hvUpdRank(x), ic = r === 0 ? 'mdi:view-dashboard-variant' : r === 1 ? 'mdi:home-assistant' : r === 2 ? 'mdi:harddisk' : r === 3 ? 'mdi:lifebuoy' : 'mdi:package-up';
     return a.entity_picture ? `<span class="ui${big ? ' big' : ''}" style="background-image:url('${esc(a.entity_picture)}')"></span>` : `<span class="ui${big ? ' big' : ''}" style="background:${r <= 1 ? '#18bcf2' : '#8e8e93'}"><ha-icon icon="${ic}"></ha-icon></span>`; };
   const pbar = x => { if (!hvUpdBusy(x)) return ''; const p = hvUpdPct(x); return p == null ? '<div class="pbar ind"><i></i></div>' : `<div class="pbar" role="progressbar" aria-valuenow="${p}"><i style="width:${p}%"></i></div>`; };
+  const uHistLoad = () => {
+    if (st.uhistP) return st.uhistP;
+    const inj = (typeof window !== 'undefined') ? window.__hvUpdHist : null;
+    if (inj && Array.isArray(inj.rows)) { st.uhist = inj.rows; return Promise.resolve(st.uhist); }
+    const h0 = H(), ids = Object.keys((h0 && h0.states) || {}).filter(k => k.startsWith('update.') && !/_firmware$/.test(k));
+    if (!ids.length || !(h0.callWS || h0.callApi)) { st.uhist = st.uhist || []; return Promise.resolve(st.uhist); }
+    st.uhistP = (async () => {
+      const start = new Date(); start.setMonth(start.getMonth() - 18);
+      const iso = start.toISOString();
+      let groups = [];
+      try {
+        if (h0.callWS) {
+          const r = await h0.callWS({ type: 'history/history_during_period', start_time: iso, entity_ids: ids, significant_changes_only: false, include_start_time_state: true, no_attributes: false });
+          if (Array.isArray(r)) groups = r;
+          else if (r && typeof r === 'object') groups = Object.keys(r).map(k => r[k]);
+        } else if (h0.callApi) {
+          const raw = await h0.callApi('GET', 'history/period/' + iso + '?filter_entity_id=' + encodeURIComponent(ids.join(',')) + '&significant_changes_only=0');
+          groups = raw || [];
+        }
+      } catch (e) { groups = []; }
+      st.uhist = hvUpdHistFromGroups(groups);
+      if (root && root.isConnected && st.sub === 'update') paintPane();
+      return st.uhist;
+    })();
+    return st.uhistP;
+  };
   const updHtml = () => { const h0 = H(), L = hvUpdList(h0), gh = !hvUpdHasNhv(h0) && hvGhRel.newer(), last = st.ulast || mhLs.get('hvUpdChecked'), ha = (h0.config && h0.config.version) || 'Unknown';
     let h = phSub('subback', 'Software Update');
     if (!admin) h += '<div class="ban" role="note">An admin has to check for and install updates. You can see what\'s available.</div>';
@@ -8904,6 +9005,8 @@ function hvOpenSettings(hub, app, from, goTo) {
       h += '</div>'; if (last) h += `<div class="gh" style="text-transform:none">Last checked ${esc(ago(last))}</div>`; }
     if (admin) h += `<div class="grp"><button class="r act" data-act="updcheck"${st.uchk ? ' disabled' : ''}><span class="sq" style="--c:var(--blue)"><ha-icon icon="mdi:refresh"></ha-icon></span><span class="tx"><span class="l">Check Now</span></span></button></div>`;
     h += `<div class="gh">Your versions</div><div class="grp">${kv('Home Assistant', ha, { copy: ha })}${kv('NotHomeView', hvVerStr(), { copy: hvVerStr() })}</div>`;
+    const recent = hvUpdRecentList(st.uhist || []);
+    if (recent.length) h += `<div class="gh">Recently Updated</div><div class="grp" data-upd-recent>${recent.map(r => `<div class="r" data-upd-row><span class="l">${esc(r.name)}</span><span class="v">${esc(r.from + ' → ' + r.to)}</span></div>`).join('')}</div>`;
     return h; };
   const updDetail = id => { const h0 = H(), x = (h0.states || {})[id]; if (!x) { st.sub = 'update'; return updHtml(); } const a = x.attributes || {}, f = Number(a.supported_features) || 0, r = hvUpdRank(x), busy = hvUpdBusy(x) || st.uins === id;
     let h = phSub('subupd', hvUpdName(x)) + `<div class="intro">${uIcon(x, true)}<b>${esc(hvUpdName(x))}</b><p>${esc(a.installed_version || '?')} → ${esc(a.latest_version || '?')}</p>${busy ? `<div style="width:min(320px,80%)">${pbar(x) || '<div class="pbar ind"><i></i></div>'}</div><p>Installing…${hvUpdPct(x) != null ? ' ' + Math.round(hvUpdPct(x)) + '%' : ''}</p>` : ''}</div>`;
@@ -8935,7 +9038,7 @@ function hvOpenSettings(hub, app, from, goTo) {
     st.uins = 'all'; paintPane(); flash('Installing ' + L.length + ' update' + (L.length === 1 ? '' : 's') + '…');
     try { for (const x of L) { const f = Number((x.attributes || {}).supported_features) || 0, data = { entity_id: x.entity_id }; if ((f & 8) && st.ubk) data.backup = true; await H().callService('update', 'install', data); } }
     catch (e) { flash('Not installed: ' + ((e && (e.message || e.code)) || e), true); } finally { st.uins = null; if (root && root.isConnected) paintPane(); } };
-  const subAct = (a, t) => { if (a === 'apprlink') { go('appearance'); return true; } if (a === 'about') { subGo('about'); aboutLive(); return true; } if (a === 'update') { subGo('update'); hvGhRel.load(false).then(() => { if (st.sub === 'update') paintPane(); paintSide(); }); if (admin && !st.uchk0) { st.uchk0 = true; uCheck(); } return true; }
+  const subAct = (a, t) => { if (a === 'apprlink') { go('appearance'); return true; } if (a === 'about') { subGo('about'); aboutLive(); return true; } if (a === 'update') { subGo('update'); uHistLoad(); hvGhRel.load(false).then(() => { if (st.sub === 'update') paintPane(); paintSide(); }); if (admin && !st.uchk0) { st.uchk0 = true; uCheck(); } return true; }
     if (a === 'wpback') { subGo(null); return true; }
     if (a === 'caback') { subGo(st.page === 'apps' ? 'customapps' : null); return true; }
     if (a === 'appsback') { if (st.sub && String(st.sub).startsWith('dev:')) { const dom = String(st.sub).slice(4).split(':')[0]; subGo(dom ? 'int:' + dom : null); } else subGo(null); return true; }
