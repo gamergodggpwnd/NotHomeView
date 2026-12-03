@@ -2911,6 +2911,54 @@ const SS_PLAIN = Object.keys(SS_DEF);
 const ssWallpanel = () => { const d = document.querySelector('wallpanel-view'); if (d) return d; const ha = document.querySelector('home-assistant'), m = ha && ha.shadowRoot && ha.shadowRoot.querySelector('home-assistant-main');
   return (m && m.shadowRoot && m.shadowRoot.querySelector('wallpanel-view')) || null; };
 const ssDash = () => { const seg = decodeURIComponent(location.pathname.split('/')[1] || ''); return seg && seg !== 'lovelace' ? seg : null; };
+// Idle hold: only Cooking (list, recipe detail, cook mode), the Timer screen, and a full-screen camera view
+// keep Wallpanel's idle clock fresh. Every other screen (Home, sheets, apps, overlays) lets the screensaver start.
+function hvSsSheetLabel(el) {
+  try {
+    const d = (el.shadowRoot && el.shadowRoot.querySelector('[aria-label], [role="dialog"]')) || el;
+    return String((d && d.getAttribute && (d.getAttribute('aria-label') || d.getAttribute('data-ss-hold'))) || el.getAttribute('aria-label') || '').trim();
+  } catch (e) { return ''; }
+}
+function hvSsDeepAll(sel) {
+  const out = [];
+  const walk = n => {
+    if (!n) return;
+    try { if (n.querySelectorAll) out.push(...n.querySelectorAll(sel)); } catch (e) {}
+    try {
+      if (n.shadowRoot) walk(n.shadowRoot);
+      if (n.querySelectorAll) for (const e of n.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot);
+    } catch (e) {}
+  };
+  walk(document);
+  return out;
+}
+function hvSsIdleHold() {
+  try {
+    if (typeof HVTM !== 'undefined' && HVTM && HVTM.scr && HVTM.scr.isConnected) return 'timer';
+    if (hvSsDeepAll('homeview-timer').some(el => el.isConnected)) return 'timer';
+    if (hvSsDeepAll('homeview-camera-card').some(c => c.isConnected && c._config && c._config.large && c.getClientRects().length)) return 'camera';
+    for (const sh of hvSsDeepAll('homeview-sheet')) {
+      if (!sh.isConnected) continue;
+      const lab = hvSsSheetLabel(sh);
+      if (/^cooking$/i.test(lab)) return 'cooking';
+    }
+  } catch (e) {}
+  return '';
+}
+const hvSsIdleGate = (() => {
+  let iv = 0;
+  const bump = () => {
+    try {
+      const w = typeof ssWallpanel === 'function' ? ssWallpanel() : document.querySelector('wallpanel-view');
+      if (!w || (w.screensaverRunning && w.screensaverRunning())) return;
+      if (hvSsIdleHold()) w.idleSince = Date.now();
+    } catch (e) {}
+  };
+  const start = () => { if (!iv) { bump(); iv = setInterval(bump, 2000); } };
+  start();
+  if (typeof window !== 'undefined') { window.hvSsIdleHold = hvSsIdleHold; window.hvSsIdleGate = { bump, start, hold: hvSsIdleHold }; }
+  return { bump, start, hold: hvSsIdleHold };
+})();
 // 1.32.0: shared album links as a photo source (Google Photos, iCloud shared albums, OneDrive). Google and iCloud don't let browsers read their
 // album pages / API (no CORS), so those go through the optional NotHomeView Album Links helper (custom_components/nothomeview_albums: it reads the
 // album on the Home Assistant server and offers it as media-source://nothomeview_albums/<album>). OneDrive works in the browser too (its API allows it).
@@ -8475,9 +8523,9 @@ ${cfg.voice ? voiceHtml() : ''}</div>`; }
   const addRem = async () => { const r = R(), id = todo(), k = rk(); if (!r || !id || st.added.has(k)) return; st.added.add(k); paint(); let n = 0;
     for (const it of r.ingredients) { try { await H().callService('todo', 'add_item', { item: it }, { entity_id: id }); n++; } catch (e) { hvToast('Couldn\'t add the reminder: ' + (e && e.message || e)); break; } }
     if (n < r.ingredients.length) st.added.delete(k); paint(); if (n) toast(`Added ${n} to ${tname(id)}`); };
-  // the screen stays on: Wake Lock (when the browser has it) + the screensaver's idle clock kept fresh
+  // the screen stays on: Wake Lock when Keep screen on is set. The screensaver idle hold is hvSsIdleGate (Cooking is on the exclusion list).
   const awake = on => { clearInterval(keep); keep = 0; if (lock) { try { lock.release(); } catch (e) {} lock = null; } if (vis) { document.removeEventListener('visibilitychange', vis); vis = null; } if (!on || !cfg.awake) return;
-    const bump = () => { const w = ssWallpanel(); if (w && !(w.screensaverRunning && w.screensaverRunning())) w.idleSince = Date.now(); }; bump(); keep = setInterval(bump, 2000);
+    keep = 1;
     const req = () => { try { if (navigator.wakeLock && navigator.wakeLock.request && document.visibilityState === 'visible') navigator.wakeLock.request('screen').then(l => { if (!keep) { l.release(); return; } lock = l; }, () => {}); } catch (e) {} };
     req(); vis = () => { if (document.visibilityState === 'visible' && keep) req(); }; document.addEventListener('visibilitychange', vis); };
   const onKey = e => { if (!root || !root.isConnected || st.view !== 'sv' || e.defaultPrevented) return; if (e.key === 'ArrowRight') { e.preventDefault(); root.querySelector('[data-a=next]').click(); } else if (e.key === 'ArrowLeft') { e.preventDefault(); root.querySelector('[data-a=back]').click(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); go('ov'); } };
@@ -9342,7 +9390,7 @@ function hvOpenSettings(hub, app, from, goTo) {
         const sig = (st.page === 'person' || !st.page || st.wide) ? JSON.stringify((personOf() || {}).attributes || {}) : ''; if (sig !== st.psig) { const first = st.psig === undefined; st.psig = sig; if (!first) paintSide(); } } }; } });
   hvOpenSettings.cur = s; if (hub) { hub._sheetO = s; } st.usig = subSig(); // later hass changes repaint the badge / About / Software Update
   hvGhRel.load(false).then(() => { if (!root || !root.isConnected || st.nohub || !st.ready) return; paintSide(); if (st.sub === 'update' || (!st.sub && (st.wide ? (st.page || 'general') : st.page) === 'general')) paintPane(); }); // the General badge (cached 6 h)
-  ssBump(); ssKeep = setInterval(ssBump, 2000); // the screensaver stays paused while Settings is open (Wallpanel's idle clock kept fresh); it can start again once Settings closes
+  // Settings no longer pauses the screensaver; a single bump on close (below) treats the close as user activity.
   // the saved dashboard (the open one may lag behind), and the Assist pipelines for the pipeline list
   (async () => { try { const q = { type: 'lovelace/config', force: true }; if (dash()) q.url_path = dash(); const c = await H().callWS(q); if (c && typeof c === 'object' && s.host.isConnected) { useCfg(c); st.ready = true; retheme(); root.classList.toggle('wide', st.wide && !st.nohub); paint(); } }
     catch (e) { if (!st.ready && s.host.isConnected) { st.ready = true; st.nohub = !st.cfg; paint(); } } })();
@@ -10076,13 +10124,13 @@ class HVHubCard extends HTMLElement {
     if (!show) { if (n) n.remove(); if (want && !hvHasWallpanel() && !this._wpT) this._wpT = setTimeout(() => { this._wpT = null; this._wpNote(); }, 13000); return; }
     if (!n) { n = document.createElement('div'); n.className = 'wpn'; n.setAttribute('role', 'note'); n.textContent = HV_WP_HINT; this.shadowRoot.appendChild(n); hvWhenWallpanel(() => this._wpNote()); } }
   _ssPaint() { this._wpNote(); this._wpOn = this._wpOnHere(); this._ssOn = !!(this._hass && this._lcfg && this._ssEnabled()); if (this._ssp) this._ssp.hidden = !this._ssOn || !!this._edit; this._ssHoldSet(); try { this._ssWallPaint(); } catch (e) {} }
-  // 1.30.2: while the Home Screen is showing and the screensaver is on here, the screensaver stays paused in the background: Wallpanel's idle clock is kept fresh (so it
-  // never starts by itself behind the page and costs nothing), and only the Photos card changes its picture, on its own interval. Swiping the page away starts it again.
-  _ssHoldSet() { const on = !!this._wpOn && this._config && this._config.ss_hold !== false && this.isConnected && !this._edit;
+  // The screensaver starts after inactivity on every screen. Only Cooking, the Timer screen, and a full-screen camera
+  // (hvSsIdleHold / hvSsIdleGate) keep Wallpanel's idle clock fresh. ss_hold no longer pauses idle on the Home Screen itself.
+  _ssHoldSet() { const on = !!this._wpOn && this.isConnected && !this._edit;
     if (on && !this._ssHoldIv) { this._ssHoldTick(); this._ssHoldIv = setInterval(() => this._ssHoldTick(), 2000); } else if (!on && this._ssHoldIv) { clearInterval(this._ssHoldIv); this._ssHoldIv = null; } }
   _ssHeld() { const w = ssWallpanel(); let styled = false; try { styled = !!(typeof hvSsOv !== 'undefined' && hvSsOv && hvSsOv._up && hvSsOv.style && hvSsOv.style !== 'photo'); } catch (e) {} return !!(styled || (w && w.screensaverRunning && w.screensaverRunning()) || this._ssBusy || (this._ssv && this._ssv.style.display === 'block')); } // screensaver up / being pulled in: the card's picture stays as it is
-  _ssHoldTick() { if (!this._wpOn || this._edit || !this.isConnected || (this._config && this._config.ss_hold === false) || document.hidden || !this.getClientRects().length) return;
-    const w = ssWallpanel(); if (w && !(w.screensaverRunning && w.screensaverRunning())) w.idleSince = Date.now(); }
+  _ssHoldTick() { if (!this._wpOn || this._edit || !this.isConnected || document.hidden) return;
+    if (typeof hvSsIdleGate !== 'undefined') hvSsIdleGate.bump(); }
   // start Wallpanel on the picture the Photos card shows now: Wallpanel keeps its list of photos (the same media-source ids as ours) and steps to the next entry on start,
   // so pointing its index one before ours makes the first photo it shows ours (matched by id; by file name if the id is not in its list)
   _ssSync(w) { try { const L = w && w.mediaList; if (!Array.isArray(L) || !L.length) return false; let i = this._curId ? L.indexOf(this._curId) : -1;
@@ -10622,8 +10670,15 @@ class HVHubCard extends HTMLElement {
     if (topEl) st = Math.round(topEl.getBoundingClientRect().bottom - wr.top) + Math.round(Math.max(8, 8 * g.s));
     const gapP = Math.round(Math.max(8, 12 * g.s));
     if (pTop != null && (pc === 'tl' || pc === 'tr')) st = Math.max(st, Math.round(pTop + ph + gapP));
+    const phone = !(g.port && g.W >= 700) && (g.W || 0) < 1000;
+    const phoneBar = pTop != null && (pc === 'bl' || pc === 'br');
     let sb = g.mB || 24, sbb = 0;
-    if (pTop != null && (pc === 'bl' || pc === 'br')) { sbb = Math.max(0, Math.round(H - pTop + gapP)); sb = 0; }
+    if (phoneBar) {
+      const hold = Math.max(0, Math.round(H - pTop + gapP));
+      // Phones: the scrollport extends under the Activity Bar so tiles scroll behind it; padding-bottom
+      // (hold) lets the last row scroll fully clear of the bar. The bar stays put on .w (not in the scroller). iPad is unchanged.
+      if (phone) { sbb = 0; sb = hold; } else { sbb = hold; sb = 0; }
+    }
     const pad = g.mL || 16;
     w.style.setProperty('--g4st', st + 'px');
     w.style.setProperty('--g4sb', Math.round(sb) + 'px');
@@ -10631,8 +10686,6 @@ class HVHubCard extends HTMLElement {
     w.style.setProperty('--g4pad', Math.round(pad) + 'px');
     const rows = this._g4Rows || 0, l = w.querySelector('.g4l'), clockH = l ? l.offsetHeight : Math.round(224 * g.s), gap = 16;
     const natural = clockH + gap + rows * g.C + Math.max(0, rows - 1) * g.g, avail = Math.max(0, H - st - sb - sbb);
-    const phone = !(g.port && g.W >= 700) && (g.W || 0) < 1000;
-    const phoneBar = pTop != null && (pc === 'bl' || pc === 'br');
     let R = g.C;
     if (phone && rows > 0 && avail > 0) {
       // First screen shows 4 rows with the Activity Bar, or 5 rows when the bar is empty and hidden. Extra packed rows scroll. iPad is unchanged.
@@ -10944,10 +10997,7 @@ class HVHubCard extends HTMLElement {
     if (this._cur) show(this._cur); document.body.appendChild(host); requestAnimationFrame(() => host.classList.add('in')); }
   // --- Photos viewer (1.30): tap the Photos tile -> sheet with the current photo big, Previous / Next (+ swipe), "View Gallery" -> gallery (which has the "Add photos" upload button).
   // While it is open the Wallpanel screensaver is held off (its idle clock is kept fresh) and the tile stops rotating by itself; closing resumes both.
-  _ssPause(on) { clearInterval(this._ssKeep); this._ssKeep = null;
-    const bump = () => { const w = ssWallpanel(); if (w && !(w.screensaverRunning && w.screensaverRunning())) w.idleSince = Date.now(); };
-    if (on && this._config.photo_viewer_pause !== false) { this._ssPaused = true; bump(); this._ssKeep = setInterval(bump, 2000); }
-    else if (this._ssPaused) { this._ssPaused = false; bump(); } }
+  _ssPause(on) { clearInterval(this._ssKeep); this._ssKeep = null; this._ssPaused = !!on; }
   _openPhotoViewer() {
     if (this._sheetO || this._edit) return; const c = this._config;
     this._ssPause(true); clearTimeout(this._timer); this._timer = null;
@@ -11253,7 +11303,7 @@ Object.assign(LABELS, { photo_source_mode: 'Photo source', photo_album_url: 'Alb
   assistant_auto_listen: 'Start listening when it opens', assistant_speak: 'Speak the replies', timer_sound: 'Timer alert sound',
   assistant_orb: 'Mic opens a floating orb (tap it for the chat)', assistant_face: 'Compact popup', assistant_continue: 'Keep listening until dismissed', assistant_dismiss_phrases: 'Phrases that end the conversation', assistant_silence_timeout: 'Close after silence', assistant_end_of_speech_pause: 'Pause before sending', assistant_history_retention: 'Chat history', assistant_quiet_volume_entity: 'Volume sensor of the device (optional)', assistant_quiet_volume_below: 'Quiet when the volume is under',
   assistant_quiet_focus_entity: 'Focus / Do Not Disturb sensor (optional)', assistant_quiet_start: 'Quiet hours from', assistant_quiet_end: 'Quiet hours until',
-  location_name: 'Weather location name (empty = Home Assistant\'s)', weather_sky_header: 'Weather popup: animated sky header (sunny, partly cloudy, cloudy, rain, snow; night sky after sunset)', swipe_screensaver: 'Swipe down for screensaver (grab bar at the top)', swipe_page: 'Swipe left for this page (button page; it slides in from the right, swipe right to come back, page dots)', ss_hold: 'Keep the screensaver paused while the Home Screen is showing', swipe_open_home: 'Swipe to open the Home app',
+  location_name: 'Weather location name (empty = Home Assistant\'s)', weather_sky_header: 'Weather popup: animated sky header (sunny, partly cloudy, cloudy, rain, snow; night sky after sunset)', swipe_screensaver: 'Swipe down for screensaver (grab bar at the top)', swipe_page: 'Swipe left for this page (button page; it slides in from the right, swipe right to come back, page dots)', ss_hold: 'Screensaver after inactivity (every screen except Cooking, Timer, and a full-screen camera)', swipe_open_home: 'Swipe to open the Home app',
   side_tiles: 'Extra tile options, in order (1st = first extra tile): size, fit, tap opens enlarged view' });
 // the Assist pipeline dropdown lists this Home Assistant's pipelines (assist_pipeline/pipeline/list); a removed one stays selectable so nothing is lost
 const hvHubSchemaPipes = r => { if (!r || !Array.isArray(r.pipelines)) return HUB_SCHEMA;
@@ -11264,7 +11314,7 @@ const hvHubSchemaPipes = r => { if (!r || !Array.isArray(r.pipelines)) return HU
 const hvHubSchemaAlbum = (sch, album) => { const fix = l => l.map(x => x.name === 'photo_source' && album ? { name: 'photo_album_url', selector: { text: { type: 'url' } } } : x.schema ? Object.assign({}, x, { schema: fix(x.schema) }) : x); return fix(sch); };
 // the Home Screen options' helper texts (the card editor and the Settings app)
 function hvHubHelp(s, cfg, albSt) { cfg = cfg || {};
-  let f = s => s.name === 'bg_blur_level' ? `1 Solid · 2 Heavy · 3 Medium · 4 Light · 5 Clear (now: ${HV_BG_LEVELS[hvBgLevel(cfg)].name}). The preview updates while you drag.` : s.name === 'bg_freeze' ? 'On: the background keeps the photo it had when the Home Screen opened (the Photos card still changes); it moves to the current photo only while the page is out of sight (screensaver up, another view, app in the background). Off: it follows the Photos card.' : s.name === 'swipe_open_home' ? 'On: swipe right on the screensaver, or on the Home Screen when the screensaver is not showing, to open the Home app. The screensaver also shows a lock-screen-style Home button in the bottom-left corner. Opening Home from the screensaver slides the app over it, without turning the screensaver off.' : s.name === 'ss_hold' ? 'On: the screensaver does not start by itself behind the Home Screen (and uses nothing there); swipe the page away to start it, on the photo the Photos card shows. Off: Wallpanel\'s idle timer runs as before.' : s.name === 'dim' ? 'Darkens the top and bottom of the page so the text stays readable. Each Background blur level scales it (lighter for Light and Clear).' : s.name === 'photo_viewer_add' ? 'The viewer button that opens the gallery (the gallery keeps its own “Add photos” upload button).' : s.name === 'side_sizes' ? hubUnitsNote(cfg) : s.name === 'photo_source' ? 'The photo viewer, the gallery and uploads all use this folder. Empty = the screensaver\'s folder (Media → My media). Uploading needs a media-source:// folder and an administrator.' : s.name === 'apps' ? 'Each app: label, icon, gradient colours and what it does (open a view, Now Playing, Weather, Calendar, photos, or any tap action). Calendar opens an iPad-style popup. hv:calendar draws today’s date. Empty Calendars uses this card’s calendar_entities; Save new events to picks the calendar that stores them.' : undefined;
+  let f = s => s.name === 'bg_blur_level' ? `1 Solid · 2 Heavy · 3 Medium · 4 Light · 5 Clear (now: ${HV_BG_LEVELS[hvBgLevel(cfg)].name}). The preview updates while you drag.` : s.name === 'bg_freeze' ? 'On: the background keeps the photo it had when the Home Screen opened (the Photos card still changes); it moves to the current photo only while the page is out of sight (screensaver up, another view, app in the background). Off: it follows the Photos card.' : s.name === 'swipe_open_home' ? 'On: swipe right on the screensaver, or on the Home Screen when the screensaver is not showing, to open the Home app. The screensaver also shows a lock-screen-style Home button in the bottom-left corner. Opening Home from the screensaver slides the app over it, without turning the screensaver off.' : s.name === 'ss_hold' ? 'The screensaver starts after inactivity on every screen (Home, sheets, and apps) except Cooking (including recipe detail and cook mode), the Timer screen, and a full-screen camera view. Waking it returns you to the same screen. This switch is kept for compatibility; it no longer pauses idle on the Home Screen itself.' : s.name === 'dim' ? 'Darkens the top and bottom of the page so the text stays readable. Each Background blur level scales it (lighter for Light and Clear).' : s.name === 'photo_viewer_add' ? 'The viewer button that opens the gallery (the gallery keeps its own “Add photos” upload button).' : s.name === 'side_sizes' ? hubUnitsNote(cfg) : s.name === 'photo_source' ? 'The photo viewer, the gallery and uploads all use this folder. Empty = the screensaver\'s folder (Media → My media). Uploading needs a media-source:// folder and an administrator.' : s.name === 'apps' ? 'Each app: label, icon, gradient colours and what it does (open a view, Now Playing, Weather, Calendar, photos, or any tap action). Calendar opens an iPad-style popup. hv:calendar draws today’s date. Empty Calendars uses this card’s calendar_entities; Save new events to picks the calendar that stores them.' : undefined;
   { const h1 = f; f = s => s.name === 'assistant_enabled' ? 'Talk to an Assist pipeline with this device\'s microphone (or type). Timers ("set a timer for 15 minutes", "pause / cancel the timer") run right here, full screen.' : s.name === 'assistant_pipeline' ? 'Which assistant answers (Settings → Voice assistants).' : h1(s); }
   { const h3 = f; f = s => s.name === 'assistant_orb' ? 'On: the mic shows only an animated orb (or Homey) near the top (the dashboard stays clear); tap it for the chat. Off: the full chat opens.'
         : s.name === 'assistant_face' ? 'What the compact popup shows: the rainbow Orb, or Homey\'s animated head (he smiles while listening and speaking, thinks while Assist works, and looks confused when something goes wrong). Tap him for the chat.'
