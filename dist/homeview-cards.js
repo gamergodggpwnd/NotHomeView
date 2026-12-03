@@ -8591,21 +8591,62 @@ const hvUpdHistName = (eid, s) => {
   if (/supervisor/.test(eid) || /supervisor/i.test(n)) return 'Home Assistant Supervisor';
   return String(n).replace(/\s+update$/i, '') || eid;
 };
+function hvUpdHistNorm(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    // REST / full-array: [ [states] ] or already a list of groups
+    if (raw.length && !Array.isArray(raw[0]) && raw[0] && (raw[0].entity_id || raw[0].attributes || raw[0].a)) return [raw];
+    return raw;
+  }
+  if (typeof raw === 'object') return Object.keys(raw).map(id => (raw[id] || []).map(s => Object.assign({ entity_id: (s && s.entity_id) || id }, s)));
+  return [];
+}
+function hvUpdWhen(stt) {
+  let t = (stt && (stt.last_changed || stt.last_updated || stt.lc || stt.lu)) || '';
+  if (typeof t === 'number') { if (t > 0 && t < 1e12) t *= 1000; t = new Date(t).toISOString(); }
+  return t || '';
+}
 function hvUpdHistFromGroups(groups) {
   const rows = [];
-  for (const group of groups || []) {
+  for (const group of hvUpdHistNorm(groups)) {
     if (!group || !group.length) continue;
     const eid0 = group[0].entity_id || '';
     if (/_firmware$/.test(eid0)) continue;
     let prev = '';
     for (const stt of group) {
-      const inst = hvUpdNormV((stt.attributes || {}).installed_version);
+      const a = (stt && (stt.attributes || stt.a)) || {};
+      const inst = hvUpdNormV(a.installed_version);
       if (!inst) continue;
-      if (prev && prev !== inst) rows.push({ name: hvUpdHistName(stt.entity_id || eid0, stt), from: prev, to: inst, t: stt.last_changed || stt.last_updated || '' });
+      const eid = stt.entity_id || eid0;
+      if (prev && prev !== inst) rows.push({ name: hvUpdHistName(eid, { entity_id: eid, attributes: a }), from: prev, to: inst, t: hvUpdWhen(stt) });
       prev = inst;
     }
   }
   return rows;
+}
+const HV_UPD_SEEN_KEY = 'hvUpdSeen';
+function hvUpdSeenRead() { const x = (typeof mhLs !== 'undefined' && mhLs.get) ? mhLs.get(HV_UPD_SEEN_KEY) : null; return Array.isArray(x) ? x : []; }
+function hvUpdSeenWrite(rows) { if (typeof mhLs !== 'undefined' && mhLs.set) mhLs.set(HV_UPD_SEEN_KEY, (rows || []).slice(-40)); }
+function hvUpdRemember(hass) {
+  const seen = hvUpdSeenRead(), last = {};
+  for (const r of seen) if (r && r.id) last[r.id] = r.to;
+  const now = new Date().toISOString();
+  let n = 0;
+  const add = (id, name, inst) => {
+    inst = hvUpdNormV(inst); if (!inst) return;
+    const prev = last[id];
+    if (prev && prev !== inst) { seen.push({ name, from: prev, to: inst, t: now, id }); n++; }
+    else if (!prev) { seen.push({ name, from: inst, to: inst, t: now, id, seed: true }); n++; }
+    last[id] = inst;
+  };
+  const S = (hass && hass.states) || {};
+  for (const id of Object.keys(S)) {
+    if (!id.startsWith('update.') || /_firmware$/.test(id)) continue;
+    add(id, hvUpdHistName(id, S[id]), (S[id].attributes || {}).installed_version);
+  }
+  if (hass && hass.config && hass.config.version) add('core', 'Home Assistant', hass.config.version);
+  if (n) hvUpdSeenWrite(seen);
+  return seen.filter(r => r && r.from && r.to && r.from !== r.to);
 }
 function hvUpdNhvRows(releases) {
   const hook = (typeof window !== 'undefined') ? window.__hvNhvReleases : null;
@@ -8617,13 +8658,15 @@ function hvUpdNhvRows(releases) {
   }
   return rows;
 }
-function hvUpdRecentList(haRows, nhvReleases) {
+function hvUpdRecentList(haRows, nhvReleases, seenRows) {
   const inj = (typeof window !== 'undefined') ? window.__hvUpdHist : null;
   const ha = inj && Array.isArray(inj.rows) ? inj.rows : (haRows || []);
   const nhvOff = !!(inj && inj.nhv === false);
+  const seenOff = !!(inj && inj.seen === false);
+  const kept = seenOff ? [] : (seenRows || []);
   // Bundle history is the source of truth for NotHomeView (Your versions shows the
   // pinned bundle, which can be ahead of the HACS update entity).
-  const rows = ha.filter(r => nhvOff || !r || r.name !== 'NotHomeView').concat(nhvOff ? [] : hvUpdNhvRows(nhvReleases));
+  const rows = ha.filter(r => nhvOff || !r || r.name !== 'NotHomeView').concat(kept).concat(nhvOff ? [] : hvUpdNhvRows(nhvReleases));
   rows.sort((a, b) => String(b.t || '').localeCompare(String(a.t || '')));
   const out = [], seen = new Set();
   for (const r of rows) {
@@ -8636,7 +8679,7 @@ function hvUpdRecentList(haRows, nhvReleases) {
   }
   return out;
 }
-if (typeof window !== 'undefined') window.hvUpdRecentList = hvUpdRecentList;
+if (typeof window !== 'undefined') { window.hvUpdRecentList = hvUpdRecentList; window.hvUpdHistFromGroups = hvUpdHistFromGroups; window.hvUpdRemember = hvUpdRemember; }
 
 
 const hvUpdBusy = s => { const a = (s && s.attributes) || {}; return a.in_progress === true || typeof a.in_progress === 'number'; };
@@ -8969,14 +9012,13 @@ function hvOpenSettings(hub, app, from, goTo) {
     const h0 = H(), ids = Object.keys((h0 && h0.states) || {}).filter(k => k.startsWith('update.') && !/_firmware$/.test(k));
     if (!ids.length || !(h0.callWS || h0.callApi)) { st.uhist = st.uhist || []; return Promise.resolve(st.uhist); }
     st.uhistP = (async () => {
-      const start = new Date(); start.setMonth(start.getMonth() - 18);
+      const start = new Date(Date.now() - 10 * 864e5);
       const iso = start.toISOString();
       let groups = [];
       try {
         if (h0.callWS) {
           const r = await h0.callWS({ type: 'history/history_during_period', start_time: iso, entity_ids: ids, significant_changes_only: false, include_start_time_state: true, no_attributes: false });
-          if (Array.isArray(r)) groups = r;
-          else if (r && typeof r === 'object') groups = Object.keys(r).map(k => r[k]);
+          groups = r || [];
         } else if (h0.callApi) {
           const raw = await h0.callApi('GET', 'history/period/' + iso + '?filter_entity_id=' + encodeURIComponent(ids.join(',')) + '&significant_changes_only=0');
           groups = raw || [];
@@ -9005,7 +9047,7 @@ function hvOpenSettings(hub, app, from, goTo) {
       h += '</div>'; if (last) h += `<div class="gh" style="text-transform:none">Last checked ${esc(ago(last))}</div>`; }
     if (admin) h += `<div class="grp"><button class="r act" data-act="updcheck"${st.uchk ? ' disabled' : ''}><span class="sq" style="--c:var(--blue)"><ha-icon icon="mdi:refresh"></ha-icon></span><span class="tx"><span class="l">Check Now</span></span></button></div>`;
     h += `<div class="gh">Your versions</div><div class="grp">${kv('Home Assistant', ha, { copy: ha })}${kv('NotHomeView', hvVerStr(), { copy: hvVerStr() })}</div>`;
-    const recent = hvUpdRecentList(st.uhist || []);
+    const recent = hvUpdRecentList(st.uhist || [], null, hvUpdRemember(h0));
     if (recent.length) h += `<div class="gh">Recently Updated</div><div class="grp" data-upd-recent>${recent.map(r => `<div class="r" data-upd-row><span class="l">${esc(r.name)}</span><span class="v">${esc(r.from + ' → ' + r.to)}</span></div>`).join('')}</div>`;
     return h; };
   const updDetail = id => { const h0 = H(), x = (h0.states || {})[id]; if (!x) { st.sub = 'update'; return updHtml(); } const a = x.attributes || {}, f = Number(a.supported_features) || 0, r = hvUpdRank(x), busy = hvUpdBusy(x) || st.uins === id;
@@ -9148,7 +9190,8 @@ function hvOpenCalApp(hub, app) {
 .srch{display:flex;align-items:center;gap:4px;background:#1c1c1e;border-radius:10px;padding:0 8px;height:34px;min-width:120px;width:min(220px,28vw);color:rgba(255,255,255,.55)}
 .srch ha-icon{--mdc-icon-size:16px;display:flex;flex:none}
 .srch input{all:unset;flex:1;min-width:0;color:#fff;font:15px ${FONT}}
-.today{all:unset;cursor:pointer;color:#ff453a;font:600 17px ${FONT};padding:6px 4px}
+.today{all:unset;cursor:pointer;color:#ff453a;font:600 17px ${FONT};padding:6px 4px;flex:none;white-space:nowrap}
+@media (max-width:430px){.tb{padding:36px 52px 4px 10px;gap:6px}.srch{min-width:72px;width:min(112px,26vw)}.today{font-size:15px;padding:6px 2px}}
 .ttl{font-size:34px;font-weight:700;letter-spacing:-.4px;margin:0 18px 6px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .err{margin:-2px 18px 6px;color:#ffb4a8;font-size:13px;flex:none}
 .body{flex:1;min-height:0;position:relative}
@@ -9306,8 +9349,9 @@ function hvOpenCalApp(hub, app) {
 :host([hv-day]) .hint{color:rgba(60,60,67,.35)}
 :host([hv-day]) .mhead{color:rgba(60,60,67,.45)}
 :host([hv-day]) .wk{border-top-color:rgba(60,60,67,.12)}
-:host([hv-day]) .sun,:host([hv-day]) .pg .d0,:host([hv-day]) .wk > :first-child{background:#f4f4f7}
-:host([hv-day]) .nums .num:nth-child(1),:host([hv-day]) .nums .num:nth-child(7),:host([hv-day]) .timed .cell:nth-child(1),:host([hv-day]) .timed .cell:nth-child(7),:host([hv-day]) .bars > :nth-child(7n+1),:host([hv-day]) .bars > :nth-child(7n){background:#f4f4f7}
+:host([hv-day]) .sun,:host([hv-day]) .pg .d0{background:#f4f4f7}
+:host([hv-day]) .num.out button{color:rgba(60,60,67,.3)}
+:host([hv-day]) .wk,:host([hv-day]) .mhead{background-image:linear-gradient(to right,#f4f4f7 0,#f4f4f7 calc(100% / 7),transparent calc(100% / 7),transparent calc(600% / 7),#f4f4f7 calc(600% / 7),#f4f4f7 100%);background-repeat:no-repeat}
 :host([hv-day]) .pill{height:20px;border-radius:10px;padding:0 7px;gap:5px;box-sizing:border-box;background:color-mix(in srgb,var(--ec,#af52de) 28%,#fff);color:color-mix(in srgb,var(--ec,#af52de) 75%,#1a1a1a);font-weight:500}
 :host([hv-day]) .pill i{width:8px;height:8px;background:currentColor;opacity:.75}
 </style>`;
@@ -10210,7 +10254,7 @@ class HVHubCard extends HTMLElement {
       this._g4Bind(n, 'pill_corner'); }
     if (!pp) { pp = document.createElement('div'); pp.className = 'g4pp'; pp.setAttribute('role', 'tablist'); w.appendChild(pp);
       pp.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); const ap = w.querySelector('.apps.hg');
-        if (b.dataset.pg === 'swipe') { const p = (hvSwipe.pairs().find(x => location.pathname.replace(/\/$/, '') === x.home) || {}).page; if (p) hvSwipe.go(p, -1); return; }
+        if (b.dataset.pg === 'swipe') { if (typeof hvOpenButtonsPage === 'function') hvOpenButtonsPage(); return; }
         if (ap) ap.scrollTo({ top: Number(b.dataset.pg) * (g.G + g.g), behavior: 'smooth' }); }); }
     const ap = w.querySelector('.apps.hg');
     if (g.port) {
@@ -11976,12 +12020,13 @@ const MH_V2_CSS = `
 :host([hv-day]) .w.v2{--t1:#3c3c43;--t2:rgba(60,60,67,.6);--tb:#fff;--tbd:0 solid transparent;--abg:#cdc6ef;--afg:#3f3399;color:#3c3c43}
 .v2h{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}.v2h h1{font-size:36px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
 .v2s{font-size:17px;color:var(--t2);margin-top:2px;font-variant-numeric:tabular-nums}
+@media (max-width:430px){.v2s{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 .v2b{display:flex;gap:12px}.v2b button{all:unset;cursor:pointer;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--tb);border:var(--tbd);box-sizing:border-box;color:var(--t1);box-shadow:0 4px 14px rgba(30,30,60,.08)}
 .v2b button ha-icon{--mdc-icon-size:20px}
 .v2st{display:flex;gap:12px;margin-top:16px;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}.v2st::-webkit-scrollbar{display:none}
 .v2st button{all:unset;cursor:pointer;flex:1 1 0;min-width:150px;height:64px;border-radius:26px;display:flex;align-items:center;gap:12px;padding:0 16px;box-sizing:border-box;background:var(--tb);border:var(--tbd);color:var(--t1)}
 .v2st .ic{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--ic) 26%,transparent);color:var(--ic)}:host([hv-day]) .v2st .ic{background:var(--ib)}.v2st .ic ha-icon{--mdc-icon-size:20px}
-.v2st b{display:block;font-size:16px;font-weight:600}.v2st span.v{display:block;font-size:13px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.v2st .tx{min-width:0}
+.v2st b{display:block;font-size:16px;font-weight:600}.v2st span.v{display:block;font-size:13px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media (max-width:430px){.v2st button{padding:0 8px;gap:6px;min-width:140px}.v2st .ic{width:32px;height:32px}.v2st span.v{font-size:12px;white-space:normal;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-overflow:ellipsis}}.v2st .tx{min-width:0}
 .v2m{display:grid;grid-template-columns:minmax(0,1fr) 176px;gap:28px;margin-top:20px}
 .v2body{display:grid;grid-template-columns:minmax(0,1fr) 176px;grid-template-rows:auto 1fr;grid-template-areas:"cams scenes" "rooms scenes";gap:20px 28px;margin-top:20px;align-items:start}
 .v2body > .v2cams{grid-area:cams;min-width:0}.v2body > .v2scwrap{grid-area:scenes}.v2body > .v2rooms{grid-area:rooms;min-width:0}
@@ -12160,12 +12205,12 @@ class HVMyHomeCard extends HTMLElement {
         return `<div class="sec" data-sec="cameras"><h2>Cameras<ha-icon icon="mdi:chevron-right"></ha-icon></h2><div class="cams">${cv.map((id, k) => `<div class="cam${this._size('cam:' + id, k ? '2x3' : '2x6') === '2x3' ? ' s' : ''}${M.hidE.has(id) ? ' hid' : ''}" data-cam="${esc(id)}">${eye(id)}</div>`).join('')}</div></div>`; }
       if (s.scenes) { const sv = s.scenes.filter(x => shown(x.entity)); if (!sv.length) return '';
         return `<div class="sec" data-sec="scenes"><h2>Scenes<ha-icon icon="mdi:chevron-right"></ha-icon></h2><div class="scenes">${sv.map(x => { const st = h.states[x.entity];
-        const z = HV_RZ[this._size(x.entity, '2x3')]; return `<div class="sc g${M.hidE.has(x.entity) ? ' hid' : ''}" data-scene="${esc(x.entity)}" style="grid-column:span ${z[0]}">${eye(x.entity)}<span class="i"><ha-icon icon="${esc(x.icon || st.attributes.icon || 'mdi:palette')}"></ha-icon></span><span>${esc(x.name || st.attributes.friendly_name || x.entity)}</span></div>`; }).join('')}</div></div>`; }
+        const z = HV_RZ[this._size(x.entity, '2x3')]; return `<div class="sc g${M.hidE.has(x.entity) ? ' hid' : ''}" data-scene="${esc(x.entity)}" style="grid-column:span ${z[0]}">${eye(x.entity)}<span class="i"><ha-icon icon="${esc(hvMdiLine(x.icon || st.attributes.icon || 'mdi:palette'))}"></ha-icon></span><span>${esc(x.name || st.attributes.friendly_name || x.entity)}</span></div>`; }).join('')}</div></div>`; }
       const vis = s.items.filter(i => this._hiding || this._arr || !M.hidE.has(i.id)); if (!vis.length) return '';
       const on = vis.filter(i => this._state(i).on).length;
       return `<div class="sec" data-sec="${esc(s.key)}"><h2>${esc(s.name)}<ha-icon icon="mdi:chevron-right"></ha-icon>${on ? `<small>${on} on</small>` : ''}</h2><div class="devs">${vis.map(i => { const st = this._state(i), un = MH_UNAV.includes(i.s.state);
         const z = HV_RZ[this._size(i.id, i.d === 'climate' && !un ? '2x6' : '2x3')];
-        return `<div class="dv g ${i.d}${st.on ? ' on' : ''}${un ? ' un' : ''}${z[0] > 1 ? ' wide' : ''}${z[1] > 1 ? ' r2' : ''}${M.hidE.has(i.id) ? ' hid' : ''}" data-e="${esc(i.id)}" style="grid-column:span ${z[0]};grid-row:span ${z[1]}"><span class="eye"><ha-icon icon="mdi:${M.hidE.has(i.id) ? 'plus' : 'minus'}"></ha-icon></span><span class="i"><ha-icon icon="${esc(mhIcon(i.s, i.name))}"></ha-icon></span><div class="t"><div class="n">${esc(i.name)}</div><div class="s">${esc(st.t)}</div></div>${st.tp != null && !un ? `<span class="tp">${esc(st.tp)}°</span>` : ''}</div>`; }).join('')}</div></div>`; };
+        return `<div class="dv g ${i.d}${st.on ? ' on' : ''}${un ? ' un' : ''}${z[0] > 1 ? ' wide' : ''}${z[1] > 1 ? ' r2' : ''}${M.hidE.has(i.id) ? ' hid' : ''}" data-e="${esc(i.id)}" style="grid-column:span ${z[0]};grid-row:span ${z[1]}"><span class="eye"><ha-icon icon="mdi:${M.hidE.has(i.id) ? 'plus' : 'minus'}"></ha-icon></span><span class="i"><ha-icon icon="${esc(hvMdiLine(mhIcon(i.s, i.name)))}"></ha-icon></span><div class="t"><div class="n">${esc(i.name)}</div><div class="s">${esc(st.t)}</div></div>${st.tp != null && !un ? `<span class="tp">${esc(st.tp)}°</span>` : ''}</div>`; }).join('')}</div></div>`; };
     const v2 = c.layout === 'v2'; w.classList.toggle('v2', v2);
     if (v2) w.innerHTML = this._v2Html(M, secHtml, shown, eye) + '<div class="donebar g"><span>Tap tiles to hide or show them</span><button class="btn" data-a="hcancel">Cancel</button><button class="btn p" data-a="hdone">Done</button></div>';
     else w.innerHTML = `${c.show_back !== false && !inSheet ? `<button class="back" data-a="back"><ha-icon icon="mdi:chevron-left"></ha-icon>${esc(c.back_label || 'Home Screen')}</button>` : ''}
@@ -12216,7 +12261,7 @@ ${M.gar.length ? tile('garage', hvMdiLine('mdi:garage-variant'), '#e3efff', '#0a
     const cams = cv.length ? `<div class="v2cams"><h2>Cameras<ha-icon icon="mdi:chevron-right"></ha-icon></h2><div class="v2g">${cv.map(id => { const s = S[id], off = !s || MH_UNAV.includes(s.state);
       return `<div class="cam v16${M.hidE.has(id) ? ' hid' : ''}" data-cam="${esc(id)}"><div class="cov"><span class="lv${off ? ' off' : ''}">${off ? 'OFFLINE' : 'LIVE'}</span><button class="fs" type="button" data-a="camfs" data-id="${esc(id)}" aria-label="Full screen">${MH_FS_SVG}</button><div class="cn"><b>${esc((s && s.attributes.friendly_name) || id)}</b><span>${esc(typeof hvCamStatus === 'function' ? hvCamStatus(h, { entity: id }, s) : '')}</span></div></div>${eye(id)}</div>`; }).join('')}</div></div>` : '';
     const scenes = sv.length ? `<div class="v2scwrap"><h2>Scenes<ha-icon icon="mdi:chevron-right"></ha-icon></h2><div class="v2sc">${sv.map(x => { const s = S[x.entity];
-      return `<div class="sc${last && last.x === x ? ' act' : ''}${M.hidE.has(x.entity) ? ' hid' : ''}" data-scene="${esc(x.entity)}" role="button" tabindex="0">${eye(x.entity)}<ha-icon icon="${esc(x.icon || s.attributes.icon || 'mdi:palette')}"></ha-icon><b>${esc(x.name || s.attributes.friendly_name || x.entity)}</b></div>`; }).join('')}</div></div>` : '';
+      return `<div class="sc${last && last.x === x ? ' act' : ''}${M.hidE.has(x.entity) ? ' hid' : ''}" data-scene="${esc(x.entity)}" role="button" tabindex="0">${eye(x.entity)}<ha-icon icon="${esc(hvMdiLine(x.icon || s.attributes.icon || 'mdi:palette'))}"></ha-icon><b>${esc(x.name || s.attributes.friendly_name || x.entity)}</b></div>`; }).join('')}</div></div>` : '';
     const rooms = `<div class="v2rooms">${M.secs.filter(s => s.items).map(secHtml).join('')}</div>`;
     return `<div class="v2h"><div><h1>${esc(c.title || 'My Home')}</h1>${c.show_clock !== false ? `<div class="v2s"><span class="tm">${esc([wd, tm].filter(Boolean).join(' '))}</span>${out ? ' · ' + esc(out) : ''}</div>` : ''}</div>
 <div class="v2b">${c.show_menu !== false ? '<button class="more" data-a="menu" aria-label="More"><ha-icon icon="mdi:dots-horizontal"></ha-icon></button>' : ''}${c.show_back !== false && !inSheet ? '<button data-a="back" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button>' : ''}</div></div>
@@ -12448,10 +12493,12 @@ function hvMdiLine(icon) {
     home: 'home-outline', music: 'music-note-outline', 'music-note': 'music-note-outline',
     lightbulb: 'lightbulb-outline', 'lightbulb-on': 'lightbulb-on-outline',
     lock: 'lock-outline', 'lock-open': 'lock-open-outline', cog: 'cog-outline',
-    sofa: 'sofa-outline', 'movie-open': 'movie-open-outline', movie: 'movie-open-outline'
+    sofa: 'sofa-outline', 'movie-open': 'movie-open-outline', movie: 'movie-open-outline',
+    'bed-king': 'bed-king-outline', car: 'car-outline', palette: 'palette-outline',
+    'gamepad-variant': 'gamepad-variant-outline'
   };
   if (map[raw]) return 'mdi:' + map[raw];
-  return 'mdi:' + raw; // fire, garage, thermometer, weather-sunny/night have no -outline in MDI
+  return 'mdi:' + raw; // fire, garage, thermometer, thermostat, television, speaker, weather, fan have no -outline in MDI
 }
 /* Buttons + clock page (Security style, mockup 11). Swipe-right from the Home Screen
    opens this sheet instead of the old glass-button dashboard page. One page, Light/Dark
@@ -12493,10 +12540,13 @@ const HV_BTNS_CSS = `
   .th-l .mid{flex:1;display:flex;align-items:center}
   .th-r{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end}
   .rb2{flex-direction:column;gap:8px}.rb2 button{width:48px;height:48px}.rb2 button ha-icon{--mdc-icon-size:24px}
-  .th-l .nm b{font-size:20px}
+  .th-l .nm{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+  .th-l .nm b{font-size:20px;line-height:24px;white-space:nowrap}
+  .th-l .nm .s{display:block;font-size:15px;line-height:19px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
   .clk{width:72px;height:72px}.bt{padding:8px}
   .pgd{bottom:30px}
   .pill{height:28px;font-size:14px;padding:0 11px}
+  .bt .pill ha-icon{--mdc-icon-size:16px;width:16px;height:16px;margin:0;color:inherit}
 }`;
 function hvBtnsClockSvg(dark, now) {
   const fg = dark ? '#f5f5f7' : '#3c3c43', face = dark ? '#2c2c2e' : '#fff', rim = dark ? '#48484a' : '#d1d1d6';
@@ -12537,9 +12587,9 @@ function hvOpenButtonsPage() {
     return hvMode(t, hassOf());
   };
   const day = themeOf() === 'day', dark = !day;
-  let iv = null, closed = false, root = null;
+  let iv = null, closed = false, root = null, sheet = null;
   const close = () => { if (sheet) sheet.close(); };
-  const sheet = hvSheet({
+  sheet = hvSheet({
     label: 'Controls', full: true, day, dayBg: '#ededf0', bg: '#000', swipeDown: true,
     parent: document.body,
     onClose: () => { closed = true; window.__hvButtonsOpen = false; clearInterval(iv); },
@@ -12550,12 +12600,20 @@ function hvOpenButtonsPage() {
       const ico = n => `<ha-icon icon="${hvMdiLine('mdi:'+n)}"></ha-icon>`;
       const paint = () => {
         if (!root || closed) return;
+        const dayNow = themeOf() === 'day';
+        root.classList.toggle('dk', !dayNow);
+        if (sheet && sheet.host) { sheet.host.toggleAttribute('hv-day', dayNow); const sh = sheet.host.shadowRoot && sheet.host.shadowRoot.querySelector('.sh'); if (sh) sh.style.setProperty('--sbg', dayNow ? '#ededf0' : '#000'); }
         const h = hassOf(), S = (h && h.states) || {}, pick = hvBtnsPick(h), now = new Date();
         const st = id => S[id], nm = (id, fb) => ((st(id) || {}).attributes || {}).friendly_name || fb;
         const cl = st(pick.climate), tgt = cl && (cl.attributes.temperature != null) ? Math.round(Number(cl.attributes.temperature)) : 19;
         const cur = cl && cl.attributes.current_temperature != null ? Number(cl.attributes.current_temperature) : tgt;
         const heat = cl && (cl.attributes.hvac_action === 'heating' || cl.state === 'heat');
-        const area = (cl && (cl.attributes.area || cl.attributes.friendly_name)) || (cl ? nm(pick.climate, 'Thermostat') : 'Thermostat');
+        const areaOf = id => { const e = (h && h.entities && h.entities[id]) || {}, D = (h && h.devices) || {}, A = (h && h.areas) || {};
+          const aid = e.area_id || (e.device_id && D[e.device_id] && D[e.device_id].area_id);
+          return (aid && A[aid] && (A[aid].name || A[aid])) || (cl && cl.attributes && cl.attributes.area) || ''; };
+        const areaName = String(areaOf(pick.climate) || '');
+        const nowL = cl && cl.attributes.current_temperature != null ? ('Now ' + cur + '°') : '';
+        const subL = [areaName, nowL].filter(Boolean).join(' · ');
         const phone = matchMedia('(max-aspect-ratio: 4/5)').matches;
         const lOn = pick.light && st(pick.light) && st(pick.light).state === 'on';
         const lBri = pick.light && st(pick.light) && st(pick.light).attributes.brightness != null ? Math.round(st(pick.light).attributes.brightness / 2.55) + '%' : (lOn ? 'On' : 'Off');
@@ -12565,9 +12623,9 @@ function hvOpenButtonsPage() {
         const dateL = now.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
         const dateS = now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
         const therm = phone
-          ? `<div class="bt big" data-k="climate"><div class="th-l"><div class="th-top">${heat ? `<span class="pill">${ico('fire')}Heating</span>` : '<span></span>'}</div><div class="mid"><div class="th-num">${esc(String(tgt))}<sup>°</sup></div></div><div class="nm"><b>${esc(nm(pick.climate, 'Thermostat'))}</b><span class="s">${esc((cl && cl.attributes.current_temperature != null) ? ('Now ' + cur + '°') : '')}</span></div></div><div class="th-r"><span></span><div class="rb2"><button data-k="up" aria-label="Warmer">${ico('chevron-up')}</button><button data-k="down" aria-label="Cooler">${ico('chevron-down')}</button></div></div></div>`
+          ? `<div class="bt big" data-k="climate"><div class="th-l"><div class="th-top">${heat ? `<span class="pill">${ico('fire')}Heating</span>` : '<span></span>'}</div><div class="mid"><div class="th-num">${esc(String(tgt))}<sup>°</sup></div></div><div class="nm"><b>${esc(nm(pick.climate, 'Thermostat'))}</b><span class="s">${esc(subL)}</span></div></div><div class="th-r"><span></span><div class="rb2"><button data-k="up" aria-label="Warmer">${ico('chevron-up')}</button><button data-k="down" aria-label="Cooler">${ico('chevron-down')}</button></div></div></div>`
           : `<div class="bt big" data-k="climate"><div class="th-top">${heat ? `<span class="pill">${ico('fire')}Heating</span>` : '<span></span>'}<span class="n">${cl && cl.attributes.current_temperature != null ? 'Now ' + cur + '°' : ''}</span></div><div class="th-num">${esc(String(tgt))}<sup>°</sup></div><div class="th-bot"><div><b>${esc(nm(pick.climate, 'Thermostat'))}</b><span class="s">${esc(cl && cl.attributes.hvac_action ? String(cl.attributes.hvac_action).replace(/^./, c => c.toUpperCase()) : (cl ? cl.state : ''))}</span></div><div class="rb2"><button data-k="down" aria-label="Cooler">${ico('chevron-down')}</button><button data-k="up" aria-label="Warmer">${ico('chevron-up')}</button></div></div></div>`;
-        const clock = `<div class="bt clk-wrap">${hvBtnsClockSvg(dark, now)}<span class="s">${esc(phone ? dateS : dateL)}</span></div>`;
+        const clock = `<div class="bt clk-wrap">${hvBtnsClockSvg(!dayNow, now)}<span class="s">${esc(phone ? dateS : dateL)}</span></div>`;
         const tile = (k, icon, title, sub, on) => `<button class="bt${on ? ' act' : ''}" data-k="${k}">${ico(icon)}<b>${esc(title)}</b>${sub ? `<span class="s">${esc(sub)}</span>` : ''}</button>`;
         root.innerHTML = `<div class="bg4">${therm}${clock}${tile('garage', 'garage', 'Garage', g ? (gClosed ? 'Closed' : 'Open') : '', false)}${tile('light', 'floor-lamp', nm(pick.light, 'Lights'), (pick.light && st(pick.light) && (st(pick.light).attributes.friendly_name ? '' : '')) || (lOn ? lBri : 'Off') ? ((st(pick.light)||{}).attributes.brightness != null && lOn ? lBri : (lOn ? 'On' : 'Off')) : (lOn ? 'On' : 'Off'), !!lOn)}${tile('pot', 'ceiling-light', nm(pick.pot, 'Pot Lights'), pOn ? 'On' : 'Off', !!pOn)}${tile('home', 'home', 'Home', '', false)}${tile('music', 'music', 'Music', mOn ? 'On' : 'Off', false)}${tile('morning', 'white-balance-sunny', nm(pick.morning, 'Good Morning'), '', false)}${tile('night', 'weather-night', nm(pick.night, 'Good Night'), '', false)}</div><div class="pgd"><i class="on"></i><i></i></div>`;
       };
