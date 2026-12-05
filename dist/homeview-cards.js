@@ -6057,13 +6057,64 @@ function hvG4Music(c, S, gm) {
   const id = pool.find(x => live(x) && S[x].state === 'playing') || pool.find(live);
   return id ? { kind: 'music', id, st: S[id] } : null;
 }
-// Every running activity, one Activity Bar each (timer, cooking, game, music). An upcoming event only shows when nothing else runs.
+// ---- Charging devices (Activity Bar, Bill's design approved by Corey Dec 5): one bar per selected device, only while it is charging.
+// Charging = a charging signal clearly on (binary_sensor *_battery_charging / *_is_charging / *_charging on, or a state sensor
+// *_battery_state / *_charging in charging, charging_ac, plugged_in). Full / unplugged / idle hides it. A bare battery % is never charging.
+const HV_BATT_SVG = (inner, sw) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="${sw || 1.8}" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+const HV_BATT_IC = {
+  car: HV_BATT_SVG('<path d="M4.5 12 6.5 6.5a2 2 0 0 1 1.9-1.3h7.2a2 2 0 0 1 1.9 1.3l2 5.5"/><rect x="2.5" y="11.5" width="19" height="6.5" rx="2.5" fill="currentColor"/><path d="M5 18v2.5M19 18v2.5"/>'),
+  phone: HV_BATT_SVG('<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 19.2h3"/>'),
+  tablet: HV_BATT_SVG('<rect x="3.5" y="4.5" width="17" height="15" rx="2.2"/><path d="M11 16.8h2"/>'),
+  batt: HV_BATT_SVG('<rect x="2.5" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/><path d="M6 10v4M9.5 10v4"/>'),
+  bolt: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4.5 13.5h6.5L11 22l8.5-11.5H13z" fill="currentColor"/></svg>',
+  plus: HV_BATT_SVG('<path d="M12 5v14M5 12h14"/>', 2.2),
+  abar: HV_BATT_SVG('<rect x="2" y="6.5" width="20" height="11" rx="5.5"/><rect x="5" y="9" width="6" height="6" rx="1.6"/><path d="M13.5 10.2h5.2M13.5 13.8h3.6"/>', 2) };
+const HV_AB_DEF_DEVS = [['mando', true], ['coreys_iphone', true], ['ipad_air', true], ['pixel_tablet', false]]; // defaults when those entities exist
+const HV_BATT_SUF = /_(battery_level|battery_state|battery_charging|is_charging|time_to_full_charge|time_to_full|minutes_to_full_charge|charging|battery)$/;
+const HV_BATT_ON = ['charging', 'charging_ac', 'plugged_in'], HV_BATT_FULL = ['full', 'complete'];
+const hvBattPre = id => String(id || '').split('.').pop().replace(HV_BATT_SUF, '');
+const hvBattLevelId = (S, p) => [`sensor.${p}_battery_level`, `sensor.${p}_battery`].find(x => S[x] && isFinite(parseFloat(S[x].state))) || '';
+function hvBattDev(h, ent, opt) {
+  const S = (h && h.states) || {}, E = (h && h.entities) || {}, p = hvBattPre(ent); if (!p) return null;
+  const ok = x => !!S[x] && !['unavailable', 'unknown', ''].includes(String(S[x].state).toLowerCase()), norm = v => String(v).trim().toLowerCase().replace(/\s+/g, '_');
+  const bins = [`binary_sensor.${p}_battery_charging`, `binary_sensor.${p}_is_charging`, `binary_sensor.${p}_charging`].filter(ok);
+  const sts = [`sensor.${p}_battery_state`, `sensor.${p}_charging`].filter(ok), stv = sts.map(x => norm(S[x].state));
+  const full = stv.some(v => HV_BATT_FULL.includes(v)), charging = !full && (bins.some(x => S[x].state === 'on') || stv.some(v => HV_BATT_ON.includes(v)));
+  const lid = hvBattLevelId(S, p); let lvl = lid ? parseFloat(S[lid].state) : NaN;
+  if (!isFinite(lvl)) for (const x of bins.concat(sts, [ent])) { const a = (S[x] && S[x].attributes) || {}, v = parseFloat(a.battery_level != null ? a.battery_level : a.battery); if (isFinite(v)) { lvl = v; break; } }
+  const level = isFinite(lvl) ? Math.max(0, Math.min(100, Math.round(lvl))) : null;
+  let eta = null; const tid = [`sensor.${p}_time_to_full`, `sensor.${p}_time_to_full_charge`, `sensor.${p}_minutes_to_full_charge`].find(ok);
+  if (tid) { const s = S[tid], a = s.attributes || {}, v = String(s.state);
+    if (a.device_class === 'timestamp' || /^\d{4}-\d\d-\d\dT/.test(v)) { const ms = Date.parse(v); if (isFinite(ms)) eta = Math.round((ms - Date.now()) / 60000); } // Tessie: the time it will be full
+    else { const n = parseFloat(v), u = String(a.unit_of_measurement || 'min').toLowerCase(); if (isFinite(n)) eta = Math.round(u === 'h' || u.startsWith('hour') ? n * 60 : u === 's' || u.startsWith('sec') ? n / 60 : u === 'd' || u.startsWith('day') ? n * 1440 : n); }
+    if (!(eta > 0)) eta = null; }
+  const src = [lid, ent].concat(sts, bins).find(x => S[x]), fn = String((src && S[src].attributes && S[src].attributes.friendly_name) || '').replace(/\s+(battery(\s+(level|state|charging))?|is\s+charging|charging)\s*$/i, '').trim();
+  const name = (opt && opt.name) || fn || p.replace(/_/g, ' '), rel = [lid, ent].concat(sts, bins), plat = rel.map(x => String((E[x] && (E[x].platform || E[x].pl)) || '').toLowerCase());
+  const icon = plat.some(x => /tessie|tesla/.test(x)) || [`sensor.${p}_battery_range`, `sensor.${p}_charge_rate`, `sensor.${p}_charger_power`].some(x => S[x]) || /tesla|(^|_)car($|_)/.test(p) ? 'car'
+    : /ipad|tablet/.test(p) ? 'tablet' : /iphone|phone|pixel|galaxy|android/.test(p) ? 'phone' : 'batt';
+  return { id: ent, p, lid, name, level, charging, full, eta, icon, sig: !!(bins.length || sts.length) };
+}
+function hvBattFmt(min) { const h = Math.floor(min / 60), m = min % 60; return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m`; }
+function hvBattSub(b) { return b.eta ? `Charging · Full in ${hvBattFmt(b.eta)}` : b.level != null ? `${b.level}% · Charging` : 'Charging'; }
+// Add Device: entities with a detectable level and a charging signal
+function hvBattCands(h) { const S = (h && h.states) || {}, seen = new Set(), out = [];
+  for (const id of Object.keys(S)) { if (!/^(sensor|binary_sensor)\./.test(id) || !HV_BATT_SUF.test(id.split('.')[1])) continue; const p = hvBattPre(id); if (!p || seen.has(p)) continue; seen.add(p);
+    const b = hvBattDev(h, id); if (b && b.sig && b.level != null) out.push({ entity: b.lid || id, name: b.name, icon: b.icon }); }
+  return out.sort((a, b) => a.name.localeCompare(b.name)); }
+// The Activity Bar settings (Settings › Activity Bar): types on by default; devices default to Mando / Corey's iPhone / iPad Air on, Pixel Tablet off
+function hvAbarCfg(c, h) { const a = c && c.activity_bar && typeof c.activity_bar === 'object' ? c.activity_bar : {}, S = (h && h.states) || {}, b = k => a[k] !== false;
+  let devs = Array.isArray(a.devices) ? a.devices.map(d => typeof d === 'string' ? { entity: d, on: true } : d && { entity: d.entity, on: d.on !== false, name: d.name }).filter(d => d && d.entity) : null;
+  if (!devs) devs = HV_AB_DEF_DEVS.map(([p, on]) => { const lid = hvBattLevelId(S, p); return lid ? { entity: lid, on } : null; }).filter(Boolean);
+  return { music: b('music'), games: b('games'), timers: b('timers'), charging: b('charging'), devices: devs }; }
+// Every running activity, one Activity Bar each. Order (Corey, Dec 5): Charging Devices list order, then Music, Games, Timers (Cooking after).
+// A type switched off in Settings › Activity Bar never shows. An upcoming event only shows when nothing else runs.
 function hvG4Acts(hub, ev) {
-  const out = [], c = hub && hub._config, h = hub && hub._hass, S = (h && h.states) || {};
-  if (typeof HVTM !== 'undefined' && HVTM.st && !HVTM.st.done) out.push({ kind: 'timer', key: 'timer' });
+  const out = [], c = hub && hub._config, h = hub && hub._hass, S = (h && h.states) || {}, ab = hvAbarCfg(c, h);
+  if (ab.charging) for (const d of ab.devices) { if (!d.on) continue; const b = hvBattDev(h, d.entity, d); if (b && b.charging) out.push({ kind: 'batt', key: 'batt:' + d.entity, id: b.lid || d.entity, b }); }
+  const gm = hvGame(h), music = ab.music ? hvG4Music(c, S, gm) : null; if (music) out.push(Object.assign({ key: 'music' }, music));
+  if (ab.games && gm && gm.active) out.push({ kind: 'game', key: 'game', gm });
+  if (ab.timers && typeof HVTM !== 'undefined' && HVTM.st && !HVTM.st.done) out.push({ kind: 'timer', key: 'timer' });
   const cook = typeof HVCOOK !== 'undefined' && HVCOOK.active && HVCOOK.active(); if (cook) out.push(Object.assign({ key: 'cook' }, cook));
-  const gm = hvGame(h); if (gm && gm.active) out.push({ kind: 'game', key: 'game', gm });
-  const music = hvG4Music(c, S, gm); if (music) out.push(Object.assign({ key: 'music' }, music));
   if (!out.length) { const soon = hvG4SoonEvent(ev || (hub && hub._g4Evs) || []); if (soon) out.push({ kind: 'event', key: 'event', ev: soon }); }
   return out;
 }
@@ -6112,6 +6163,11 @@ const HV_G4_CSS = `
 .g4s .tring{background:rgba(255,255,255,.08);border-radius:14px}
 .g4s .tring .rg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
 .g4s .tring .c{position:absolute;inset:0;display:grid;place-items:center;color:var(--g4ac)}.g4s .tring .c svg{width:46%;height:46%}
+.g4s .bring{background:rgba(255,255,255,.08);border-radius:14px}.g4s .bring .rg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}.g4s .bring .tk{stroke:rgba(255,255,255,.18)}
+.g4s .bring .c{position:absolute;inset:0;display:grid;place-items:center;color:inherit}.g4s .bring .c svg{width:50%;height:50%}
+.g4s .bring .bolt{position:absolute;right:-3px;bottom:-3px;width:18px;height:18px;border-radius:50%;background:#34c759;color:#fff;border:2px solid var(--g4bg);box-sizing:border-box;display:grid;place-items:center;z-index:1}.g4s .bring .bolt svg{width:9px;height:9px}
+.g4s .pct{flex:none;font-size:24px;line-height:28px;font-weight:700;font-feature-settings:"tnum" 1;font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:#34c759;padding-left:2px}
+:host([ap=day]) .g4s .bring{background:rgba(118,118,128,.12)}:host([ap=day]) .g4s .bring .tk{stroke:rgba(60,60,67,.14)}
 .g4n.ph{opacity:.55;outline:1px dashed currentColor;outline-offset:-1px}
 .g4pd{position:absolute;left:var(--g4lx);width:var(--g4bw,358px);height:8px;display:flex;justify-content:center;align-items:center;gap:6px;z-index:3;pointer-events:none}.g4pd[hidden]{display:none}
 .g4pd i{display:block;width:6px;height:6px;border-radius:3px;background:rgba(235,235,245,.3);transition:width .2s}.g4pd i.on{width:16px;background:#f5f5f7}.g4pd i.mid{width:10px;background:#f5f5f7;opacity:.7}
@@ -8647,6 +8703,49 @@ ${cfg.voice ? voiceHtml() : ''}</div>`; }
       return { set hass(h) { const n = getCfg(); if (JSON.stringify(n) !== JSON.stringify(cfg)) { cfg = n; if (st.r >= cfg.recipes.length) { st.r = 0; st.view = 'list'; } paint(); } } }; } });
   return s; }
 // ---- Settings › Cooking: the recipes (from YAML), the to-do list for Add to Reminders, keep the screen on, the voice hint
+/* Settings › Activity Bar (Bill's design, approved by Corey Dec 5): which types show, and which devices can show a charging bar */
+const HV_ABAR_SET_CSS = `:host{display:block;color:#3c3c43;--card:#fff;--t2:rgba(60,60,67,.6);--t3:rgba(60,60,67,.3);--sep:rgba(60,60,67,.12);--afg:#3f3399;--swo:rgba(120,120,128,.16);--add:#0a64ff;--addbg:rgba(10,100,255,.12);--fld:rgba(118,118,128,.12)}
+:host([dark]){color:#f5f5f7;--card:#1c1c1e;--t2:rgba(235,235,245,.6);--t3:rgba(235,235,245,.3);--sep:rgba(84,84,88,.6);--afg:#7a6cf0;--swo:#39393d;--add:#409cff;--addbg:rgba(64,156,255,.18);--fld:rgba(118,118,128,.24)}
+.hc{background:var(--card);border-radius:26px;padding:16px 18px;margin:0 0 16px;display:flex;align-items:flex-start;gap:14px}
+.hic{width:48px;height:48px;border-radius:14px;background:linear-gradient(160deg,#34c759,#248a3d);color:#fff;display:grid;place-items:center;flex:none}.hic svg{width:26px;height:26px;display:block}
+.hc b{display:block;font-size:20px;font-weight:800;line-height:24px}.hc p{margin:2px 0 0;font-size:13px;line-height:18px;color:var(--t2)}
+.h{font-size:13px;line-height:16px;color:var(--t2);text-transform:uppercase;letter-spacing:.02em;margin:0 16px 7px}
+.ft{font-size:13px;line-height:17px;color:var(--t2);margin:-8px 16px 16px}
+.g{background:var(--card);border-radius:26px;overflow:hidden;margin:0 0 16px}
+.r{all:unset;box-sizing:border-box;position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:0 16px;font-size:17px}
+.r+.r::before{content:'';position:absolute;top:0;left:16px;right:0;height:1px;background:var(--sep)}
+.devs .r+.r::before{left:58px}.devs .r.add::before,.devs .r.add+.r::before{left:16px}
+.r .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sq{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#fff;flex:none}.sq svg{width:18px;height:18px;display:block}
+button.r{cursor:pointer}.r.add{color:var(--add);font-weight:500}.r.add .sq{background:var(--addbg);color:var(--add)}
+.sw{all:unset;margin-left:auto;flex:none;position:relative;width:51px;height:31px;border-radius:16px;background:var(--swo);transition:background .2s;cursor:pointer}
+.sw::after{content:'';position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.18);transition:left .2s}
+.sw[aria-checked=true]{background:var(--afg)}.sw[aria-checked=true]::after{left:22px}.sw:disabled{cursor:default}
+.devs.off .r{opacity:.45;pointer-events:none}
+.pk{border-top:1px solid var(--sep);padding:8px 0 4px}.pk input{box-sizing:border-box;display:block;width:calc(100% - 32px);margin:0 16px 6px;border:0;outline:0;border-radius:10px;background:var(--fld);color:inherit;font:16px system-ui,-apple-system,sans-serif;padding:8px 10px}
+.pk .r{min-height:52px}.pk .r .tx{flex:1;min-width:0}.pk .r .tx small{display:block;font-size:12px;color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk .r+.r::before{left:58px}.pk .r[hidden]{display:none}.emp{padding:10px 16px;font-size:14px;color:var(--t2)}`;
+function hvActBarUI(ctx) { const el = document.createElement('div'); let pick = false;
+  const cur = () => hvAbarCfg(ctx.cfg() || {}, ctx.H());
+  const tint = (ic, ent) => ic === 'car' ? '#3a3a3c' : ic === 'phone' ? '#0a84ff' : ic === 'tablet' ? (/pixel|android|galaxy|_tab/.test(ent) ? '#34a853' : '#8e8e93') : '#8e8e93';
+  const paint = () => { const k = cur(), h = ctx.H(), games = !!hvGame(h), ro = ctx.ro, dis = ro ? ' disabled' : '';
+    const sw = (t, on, l, i) => `<button class="sw" role="switch" data-t="${t}"${i != null ? ` data-i="${i}"` : ''} aria-checked="${!!on}" aria-label="${esc(l)}"${dis || (t === 'dev' && !k.charging ? ' disabled' : '')}></button>`;
+    const types = [['music', 'Music'], games ? ['games', 'Games'] : null, ['timers', 'Timers'], ['charging', 'Charging']].filter(Boolean);
+    const devs = k.devices.map((d, i) => { const b = hvBattDev(h, d.entity, d), ic = (b && b.icon) || 'batt', nm = (b && b.name) || d.name || d.entity;
+      return `<div class="r dv" data-e="${esc(d.entity)}"><span class="sq" style="background:${tint(ic, d.entity)}">${HV_BATT_IC[ic]}</span><span class="nm">${esc(nm)}</span>${sw('dev', d.on, nm, i)}</div>`; }).join('');
+    const have = new Set(k.devices.map(d => hvBattPre(d.entity))), cands = pick ? hvBattCands(h).filter(c => !have.has(hvBattPre(c.entity))) : [];
+    el.innerHTML = `<div class="hc"><span class="hic">${HV_BATT_IC.abar}</span><div><b>Activity Bar</b><p>Choose which activities can appear on the Home Screen, and which devices can show a charging bar.</p></div></div>
+<div class="h">Show in Activity Bar</div><div class="g types">${types.map(([t, l]) => `<div class="r" data-type="${t}"><span class="nm">${l}</span>${sw(t, k[t], l)}</div>`).join('')}</div>
+<div class="ft">Games appear only when the PlayStation Network or Xbox integration is installed.</div>
+<div class="h">Charging Devices</div><div class="g devs${k.charging ? '' : ' off'}" aria-disabled="${!k.charging}">${devs}<button class="r add" data-a="add"${dis}><span class="sq">${HV_BATT_IC.plus}</span><span class="nm">Add Device</span></button>${pick ? `<div class="pk" role="listbox" aria-label="Battery entities"><input type="search" placeholder="Search battery entities" aria-label="Search battery entities" autocomplete="off">${cands.length ? cands.map(c => `<button class="r pi" role="option" data-add="${esc(c.entity)}"><span class="sq" style="background:${tint(c.icon, c.entity)}">${HV_BATT_IC[c.icon]}</span><span class="tx"><span class="nm">${esc(c.name)}</span><small>${esc(c.entity)}</small></span></button>`).join('') : '<div class="emp">No other entities with a battery level and a charging sensor.</div>'}</div>` : ''}</div>
+<div class="ft">Shows a bar only while the device is charging.</div>`; };
+  const put = k => { if (ctx.ro) return; ctx.save('activity_bar', { music: k.music, games: k.games, timers: k.timers, charging: k.charging, devices: k.devices.map(d => Object.assign({ entity: d.entity, on: !!d.on }, d.name ? { name: d.name } : {})) }); paint(); };
+  el.addEventListener('click', e => { const t = e.target.closest('.sw,[data-a],[data-add]'); if (!t || t.disabled || ctx.ro) return; const k = cur();
+    if (t.dataset.add) { k.devices.push({ entity: t.dataset.add, on: true }); pick = false; put(k); return; }
+    if (t.dataset.a === 'add') { pick = !pick; paint(); const i = el.querySelector('.pk input'); if (i) try { i.focus({ preventScroll: true }); } catch (x) {} return; }
+    if (t.dataset.t === 'dev') { const d = k.devices[Number(t.dataset.i)]; if (d) d.on = !d.on; } else if (t.dataset.t in k) k[t.dataset.t] = !k[t.dataset.t]; else return; put(k); });
+  el.addEventListener('input', e => { const i = e.target; if (!i.matches || !i.matches('.pk input')) return; const q = i.value.trim().toLowerCase(); el.querySelectorAll('.pk .pi').forEach(b => { b.hidden = !!q && !b.textContent.toLowerCase().includes(q); }); });
+  el._refresh = paint; paint(); return el; }
 const HV_COOK_SET_CSS = `:host{display:block}.g{background:var(--card,#fff);border-radius:14px;overflow:hidden;margin:0 0 22px}
 .h{font-size:13px;color:var(--t2,rgba(60,60,67,.6));text-transform:uppercase;letter-spacing:.02em;margin:0 16px 7px}.ft{font-size:13px;color:var(--t2,rgba(60,60,67,.6));margin:-14px 16px 22px;line-height:1.35}
 .r{all:unset;box-sizing:border-box;position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:6px 14px;font-size:16px}
@@ -8695,6 +8794,8 @@ const HV_SET_PAGES = [
     sec: [{ bare: true, f: ['@facesched'] }] },
   { id: 'gestures', t: 'Gestures', i: 'mdi:gesture-swipe', c: '#34c759', g: 1, d: 'Swipes on the Home Screen.',
     sec: [{ f: ['swipe_open_home', 'swipe_page'] }, { f: ['edge_sidebar', 'block_pull_refresh'] }] },
+  { id: 'activitybar', t: 'Activity Bar', i: 'mdi:card-text-outline', svg: HV_BATT_IC.abar, c: '#30b0c7', g: 1, own: true, d: 'Choose which activities can appear on the Home Screen, and which devices can show a charging bar.',
+    sec: [{ bare: true, f: ['@abar'] }] },
   { id: 'profiles', t: 'Profiles', i: 'mdi:account-multiple', c: '#ff6f91', g: 2, d: 'Who uses this iPad: each profile has its own Home Screen, greeting name, ring colour and picture. Guest hides locks, garage and cameras.',
     sec: [{ bare: true, f: ['@profiles'] }] },
   { id: 'apps', t: 'Apps & Integrations', i: 'mdi:apps', c: '#007aff', g: 2, d: 'The app icons on the Home Screen, NotHomeView apps, and Home Assistant integrations.',
@@ -8726,6 +8827,7 @@ const HV_SET_ACTS = {
   '@wallpair': { l: 'Wallpaper', h: 'Screensaver (Outer) and Home Screen background (Inner): Customize each. Screensaver style and colours; Photos, a device or Home Assistant photo, gradients and colours behind the apps, background blur, Match Outer wallpaper.', wp: true },
   '@facesched': { l: 'Face Schedule', h: 'Morning, Day, Evening and Night: a face each, starting at a time, sunrise or sunset. Change faces automatically. Nightstand when the room is dark (a light sensor).', fs: true },
   '@profiles': { l: 'Profiles', h: 'Who is using this iPad: Corey, Guest, … Each has its own Home Screen, name, person, ring colour. Switch automatically with Home Assistant presence. Add, rename, delete; Guest hides locks, garage and cameras.', pf: true },
+  '@abar': { l: 'Activity Bar', h: 'Music, Games, Timers and Charging on the Home Screen Activity Bar. Charging Devices: which devices show a charging bar while they charge; Add Device.', ab: true },
   '@cooking': { l: 'Cooking', h: 'Recipes (set in YAML: cooking: recipes:), Add to Reminders list, Keep screen on, the Hands busy hint.', ck: true },
   '@appearance': { l: 'Appearance', h: 'Light, Dark, Automatic (Sunset to Sunrise or custom times), Home Screen & apps, Day tiles, Night tiles, Accent, Bold large numbers, Text size, Reduce transparency. Theme.', ap: true },
   '@apprlink': { l: 'Appearance', h: 'Light, Dark or Automatic (the theme) is in Appearance.', i: 'mdi:white-balance-sunny', nav: true },
@@ -8756,7 +8858,7 @@ const HV_SET_CSS = `
 .sr .nm{flex:1;min-width:0;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sr:not(.on):active,.r.act:active{background:var(--fld)}
 .sq{width:30px;height:30px;border-radius:7px;background:var(--c);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
-.sq ha-icon{--mdc-icon-size:20px;display:flex}
+.sq ha-icon{--mdc-icon-size:20px;display:flex}.sq > svg{width:19px;height:19px;display:block}
 .ch{--mdc-icon-size:22px;display:flex;color:var(--fg3);flex:none}.se.wide .sr .ch{display:none}
 .pr{min-height:76px;gap:14px}.av{width:58px;height:58px;border-radius:50%;background:linear-gradient(180deg,#a5a5aa,#7c7c82) center/cover;display:flex;align-items:center;justify-content:center;font-size:23px;font-weight:600;color:#fff;flex:none;overflow:hidden}
 .pr .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.pr .nm{font-size:21px;font-weight:600;flex:none}.pr small{font-size:14px;color:var(--fg2)}.pr.on small{color:rgba(255,255,255,.82)}
@@ -9064,6 +9166,7 @@ function hvOpenSettings(hub, app, from, goTo) {
       if (a.fs) return '<div class="r stk" data-k="@facesched"><div data-fsched></div></div>';
       if (a.pf) return '<div class="r stk" data-k="@profiles"><div data-profs></div></div>';
       if (a.ck) return '<div class="r stk" data-k="@cooking"><div data-cook></div></div>';
+      if (a.ab) return '<div class="r stk" data-k="@abar"><div data-abar></div></div>';
       if (a.ap) return '<div class="r stk" data-k="@appearance"><div data-appr></div></div>';
       if (a.ww) { const ok = hvWwSupport(), miss = a.ww === 'homey' && HVWW.hmOk === false, on = ok && hvWwPh(a.ww);
         if (ok && a.ww === 'homey' && HVWW.hmOk == null) hvWwHmCheck().then(() => { if (root && root.isConnected) paintPane(); });
@@ -9121,7 +9224,7 @@ function hvOpenSettings(hub, app, from, goTo) {
   // --- painting
   const sideHtml = () => { const q = st.q.trim().toLowerCase(), sel = st.wide ? (st.page || 'general') : st.page, p0 = HV_SET_PAGES[0], P = personOf(), d = data(), pf = hvProfCur(st.cfg || {});
     const nm = d.name || (P && P.attributes.friendly_name) || user.name || 'Home', pic = P && P.attributes.entity_picture, ini = String(nm).trim().split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase();
-    const un = hvUpdCount(H()), row = p => `<button class="sr${sel === p.id ? ' on' : ''}" data-go="${p.id}" aria-current="${sel === p.id}"><span class="sq" style="--c:${p.c}"><ha-icon icon="${p.i}"></ha-icon></span><span class="nm">${esc(p.t)}</span>${p.id === 'general' && un ? `<span class="bdg" aria-label="${un} updates">${un}</span>` : ''}<ha-icon class="ch" icon="mdi:chevron-right"></ha-icon></button>`;
+    const un = hvUpdCount(H()), row = p => `<button class="sr${sel === p.id ? ' on' : ''}" data-go="${p.id}" aria-current="${sel === p.id}"><span class="sq" style="--c:${p.c}">${p.svg || `<ha-icon icon="${p.i}"></ha-icon>`}</span><span class="nm">${esc(p.t)}</span>${p.id === 'general' && un ? `<span class="bdg" aria-label="${un} updates">${un}</span>` : ''}<ha-icon class="ch" icon="mdi:chevron-right"></ha-icon></button>`;
     const grp = g => { const ps = HV_SET_PAGES.filter(p => p.g === g && p.id !== 'customapps' && pageHit(p, q)); return ps.length ? `<div class="grp">${ps.map(row).join('')}</div>` : ''; };
     const out = (pageHit(p0, q) ? `<div class="grp"><button class="sr pr${sel === 'person' ? ' on' : ''}" data-go="person" aria-current="${sel === 'person'}"><span class="av"${pic || d.avatar ? ` style="background-image:url('${esc(d.avatar || pic)}')"` : pf ? ` style="background:${hvProfLook(H(), st.cfg, pf, hvProfList(st.cfg).findIndex(x => x.id === pf.id)).bg};color:#fff"` : ''}>${pic || d.avatar ? '' : esc(ini)}</span><span class="tx"><span class="nm">${esc(nm)}</span><small>${hvProfList(st.cfg).length ? 'Profile, greeting & presence' : 'Person & greeting'}</small></span><ha-icon class="ch" icon="mdi:chevron-right"></ha-icon></button></div>` : '') + grp(1) + grp(2);
     return out || `<div class="grp"><div class="empty">No results for “${esc(st.q.trim())}”</div></div>`; };
@@ -9241,7 +9344,7 @@ function hvOpenSettings(hub, app, from, goTo) {
   const paneHtml = () => { if (st.sub) return subHtml(); const cur = st.wide ? (st.page || 'general') : st.page; if (cur === 'apps') return appsHtml(); const p = pageOf(st.wide ? (st.page || 'general') : st.page), q = st.q.trim().toLowerCase(), all = !q || p.t.toLowerCase().includes(q), d = data(), F = fields(), dis = ro(), w = why();
     let h = `<div class="ph">${st.wide ? '' : '<button class="bk" data-act="back" aria-label="Back to Settings"><ha-icon icon="mdi:chevron-left"></ha-icon>Settings</button>'}<span class="nt">${esc(p.t)}</span></div>`;
     if (w) h += `<div class="ban" role="note">${esc(w)}</div>`;
-    if (all) h += `<div class="intro"><span class="sq" style="--c:${p.c}"><ha-icon icon="${p.i}"></ha-icon></span><b>${esc(p.t)}</b><p>${esc(p.d)}</p></div>`;
+    if (all && !p.own) h += `<div class="intro"><span class="sq" style="--c:${p.c}">${p.svg || `<ha-icon icon="${p.i}"></ha-icon>`}</span><b>${esc(p.t)}</b><p>${esc(p.d)}</p></div>`;
     let any = false;
     for (const sc of p.sec) { const ks = sc.f.map(fname).filter(k => all || hit(k, q)); if (!ks.length) continue; any = true;
       h += (sc.h ? `<div class="gh">${esc(sc.h)}</div>` : '') + `<div class="grp${sc.lvl ? ' lvg' : ''}${sc.bare ? ' bare' : ''}">${ks.map(k => rowHtml(k, F[k], d, dis)).join('')}</div>` + (sc.foot ? `<div class="gf">${esc(sc.foot)}</div>` : ''); }
@@ -9285,6 +9388,11 @@ function hvOpenSettings(hub, app, from, goTo) {
       r.appendChild(hvAppearanceUI({ cfg: () => st.cfg, save: (k, v) => save(k, v, true), get ro() { return ro(); } })); }
     else { const u = apEl.shadowRoot.lastElementChild; if (u && u._refresh) u._refresh(); }
     apEl.toggleAttribute('dark', s ? !s.host.hasAttribute('hv-day') : !day); box.appendChild(apEl); };
+  let abEl = null; const abMount = () => { const box = pane && pane.querySelector('[data-abar]'); if (!box) { abEl = null; return; }
+    if (!abEl) { abEl = document.createElement('div'); abEl.className = 'abh'; const r = abEl.attachShadow({ mode: 'open' }); r.innerHTML = `<style>${HV_ABAR_SET_CSS}</style>`;
+      r.appendChild(hvActBarUI({ H: () => H(), cfg: () => hvProfFlat(st.cfg || {}), save: (k, v) => save(k, v, true), get ro() { return ro(); } })); }
+    else { const u = abEl.shadowRoot.lastElementChild; if (u && u._refresh) u._refresh(); }
+    abEl.toggleAttribute('dark', s ? !s.host.hasAttribute('hv-day') : !day); box.appendChild(abEl); };
   let ckEl = null; const ckMount = () => { const box = pane && pane.querySelector('[data-cook]'); if (!box) { ckEl = null; return; }
     if (!ckEl) { ckEl = document.createElement('div'); ckEl.className = 'ckh'; const r = ckEl.attachShadow({ mode: 'open' }); r.innerHTML = `<style>${HV_COOK_SET_CSS}</style>`;
       r.appendChild(hvCookingUI({ H: () => H(), cfg: () => hvProfFlat(st.cfg || {}), save: (k, v) => save(k, v, true), get ro() { return ro(); },
@@ -9416,7 +9524,7 @@ function hvOpenSettings(hub, app, from, goTo) {
     if (st.sub === 'about') { const c = st.cfg || {}, W = hvAboutPick(H(), 'wifi', c), B = hvAboutPick(H(), 'batt', c); o += '|' + sv(S, W.id) + sv(S, B.id) + (B.id ? sv(S, B.id.replace(/_battery_level$/, '_battery_state')) : '') + W.cands.length + B.cands.length + (H().config || {}).version; } return o; };
   const paintSide = () => { if (list) list.innerHTML = sideHtml(); };
   const shrinkAppsBack = () => { const bk = pane && pane.querySelector('.ph .bk[data-act="appsback"]'); if (!bk) return; const label = [...bk.childNodes].reverse().find(n => n.nodeType === 3 && /Apps & Integrations/.test(n.textContent || '')); if (!label) return; if (bk.scrollWidth > bk.clientWidth + 1) { label.textContent = 'Apps'; if (bk.getAttribute('aria-label') === 'Back to Apps & Integrations') bk.setAttribute('aria-label', 'Back to Apps'); } };
-  const paintPane = () => { if (!pane) return; const sy = pane.scrollTop; for (const f of forms.values()) f.remove(); if (ssPick) ssPick.remove(); if (fPick) fPick.remove(); pane.innerHTML = paneHtml(); ssMount(); fMount(); wpMount(); caMount(); fsMount(); pfMount(); ckMount(); apMount(); pane.scrollTop = sy; formsMount(); if ((st.wide ? (st.page || 'general') : st.page) === 'apps') appsLoad(); pvPaint(hvBgLevel(st.cfg || {})); albCheck(); shrinkAppsBack(); };
+  const paintPane = () => { if (!pane) return; const sy = pane.scrollTop; for (const f of forms.values()) f.remove(); if (ssPick) ssPick.remove(); if (fPick) fPick.remove(); pane.innerHTML = paneHtml(); ssMount(); fMount(); wpMount(); caMount(); fsMount(); pfMount(); ckMount(); abMount(); apMount(); pane.scrollTop = sy; formsMount(); if ((st.wide ? (st.page || 'general') : st.page) === 'apps') appsLoad(); pvPaint(hvBgLevel(st.cfg || {})); albCheck(); shrinkAppsBack(); };
   const paint = () => { if (!root) return;
     if (!st.ready) { root.classList.remove('pg'); list.innerHTML = '<div class="grp"><div class="empty">Loading…</div></div>'; pane.innerHTML = ''; return; }
     if (st.nohub) { root.classList.add('nohub', 'pg'); root.classList.remove('wide'); side.style.display = 'none';
@@ -10644,6 +10752,7 @@ class HVHubCard extends HTMLElement {
       const mv = s.dir > 0 ? -s.dx : s.dx, v = mv / Math.max(1, Date.now() - s.t); n._swiped = Date.now(); this._g4Fin(n, mv > 70 || (v > 0.4 && mv > 30)); };
     n.addEventListener('pointerup', end); n.addEventListener('pointercancel', end); }
   _g4Tap(s, b) { const kind = s.dataset.k, id = s.dataset.e, h = this._hass, a = b && b.dataset.a;
+    if (kind === 'batt') { if (id) fire(this, 'hass-more-info', { entityId: id }); return; }
     if (kind === 'music') { if (b && id && h) { h.callService('media_player', a === 'next' ? 'media_next_track' : 'media_play_pause', { entity_id: id }); return; } this._g4OpenMusic(id, 'music'); return; }
     if (kind === 'timer') { if (a === 'pp') { if (HVTM.st && HVTM.st.paused != null) HVTM.resume(); else HVTM.pause(); this._g4Bar(); return; } if (a === 'add') { HVTM.add(60); this._g4Bar(); return; } HVTM.show(); return; }
     if (kind === 'game') { this._g4OpenMusic(id, 'game'); return; }
@@ -10664,6 +10773,10 @@ class HVHubCard extends HTMLElement {
     const T = (sel, v) => { const x = el.querySelector(sel); if (x && x._v !== v) { x._v = v; x.textContent = v; } }, A = (sel, u) => { const x = el.querySelector(sel); if (x && x._u !== u) { x._u = u; x.style.backgroundImage = u ? `url("${String(u).replace(/"/g, '%22')}")` : ''; } };
     const sig = k => { if (el._sig !== k) { el._sig = k; return true; } return false; }, base = (cls, inner) => { el.className = 'g4s' + (cls ? ' ' + cls : ''); el.innerHTML = inner; };
     el.dataset.k = a.kind; el.dataset.e = a.id || '';
+    if (a.kind === 'batt') { const b = a.b, R = 25.5, C = 2 * Math.PI * R;
+      if (sig(`b|${b.icon}`)) base('bat', `<span class="ga bring"><svg class="rg" viewBox="0 0 57 57" aria-hidden="true"><circle class="tk" cx="28.5" cy="28.5" r="${R}" fill="none" stroke-width="6"/><circle class="fg" cx="28.5" cy="28.5" r="${R}" fill="none" stroke="#34c759" stroke-width="6" stroke-linecap="round"/></svg><span class="c">${HV_BATT_IC[b.icon] || HV_BATT_IC.batt}</span><span class="bolt">${HV_BATT_IC.bolt}</span></span><span class="tx"><b class="t1"></b><small class="t2"></small></span><span class="pct"></span>`);
+      T('.t1', b.name); T('.t2', hvBattSub(b)); T('.pct', b.level != null ? b.level + '%' : ''); const fg = el.querySelector('.fg'); if (fg) fg.setAttribute('stroke-dasharray', `${(C * (b.level || 0) / 100).toFixed(1)} ${C.toFixed(1)}`);
+      el.dataset.l = `${b.name}: ${hvBattSub(b)}${b.level != null ? ', ' + b.level + '%' : ''}`; return; }
     if (a.kind === 'music') { const at = a.st.attributes, rx = hvAirplayRx(a.st), pl = a.st.state === 'playing';
       if (sig(`m|${a.id}|${rx}|${pl}`)) base('', `<span class="ga"><span class="gart"></span></span><span class="tx"><b class="t1"></b><small class="t2"></small></span>` + (rx ? '' : `<span class="ct"><button data-a="pp" aria-label="${pl ? 'Pause' : 'Play'}">${pl ? HV_G4_SVG.pause : HV_G4_SVG.play}</button><button data-a="next" aria-label="Next track">${HV_G4_SVG.next}</button></span>`));
       T('.t1', String(at.media_title || '')); T('.t2', String(at.media_artist || at.friendly_name || '')); A('.gart', url(at.entity_picture)); el.dataset.l = `Now playing: ${at.media_title}`; return; }
