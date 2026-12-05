@@ -6718,7 +6718,7 @@ const HV_GP_CSS = `:host{display:block;position:relative;overflow:hidden;font-fa
 .dial .ctr{position:absolute;inset:0;display:grid;place-items:center;color:var(--acc)}
 .ttl{position:absolute;white-space:nowrap} .ttl .c{font-size:15px;font-weight:700;color:var(--ink2);display:flex;align-items:center;gap:7px} .ttl .c svg{width:18px;height:18px}
 .ttl h1{font-weight:800;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis} .ttl .u{color:var(--ink2);font-weight:500}
-.swt{position:absolute;display:flex;padding:3px;border-radius:20px;background:rgba(118,118,128,.16);gap:2px;z-index:3} :host(:not([hv-day])) .swt{background:rgba(255,255,255,.14)}
+.swt{position:absolute;display:none;padding:3px;border-radius:20px;background:rgba(118,118,128,.16);gap:2px;z-index:3} :host(:not([hv-day])) .swt{background:rgba(255,255,255,.14)}
 .swt span{display:flex;align-items:center;gap:7px;padding:0 16px;height:34px;border-radius:17px;font-size:15px;font-weight:600;color:var(--ink2);cursor:pointer} .swt span svg{width:17px;height:17px}
 .swt span.on{background:#fff;color:#3c3c43;box-shadow:0 2px 8px rgba(0,0,0,.14)} :host(:not([hv-day])) .swt span.on{background:rgba(255,255,255,.92);color:#1c1c1e}`;
 class HVGamePlayer extends HTMLElement {
@@ -10369,7 +10369,7 @@ class HVHubCard extends HTMLElement {
         const sw = document.createElement('div'); sw.className = 'hv-npsw'; sw.setAttribute('data-no-sheet-drag', ''); sw.style.cssText = `position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:8;display:none;padding:3px;border-radius:20px;background:rgba(255,255,255,.14);gap:2px;font-family:${FONT}`;
         sw.innerHTML = ['music', 'game'].map(k => `<span data-sw="${k}" style="display:flex;align-items:center;gap:7px;padding:0 16px;height:34px;border-radius:17px;font-size:15px;font-weight:600;cursor:pointer;color:rgba(235,235,245,.6)">${hvGpI(k === 'music' ? 'music' : 'pad').replace('class="ico"', 'style="width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"')}${k === 'music' ? 'Music' : 'Game'}</span>`).join('');
         sw.addEventListener('click', e => { const t = e.target.closest('[data-sw]'); if (t) show(t.getAttribute('data-sw')); }); bd.appendChild(sw);
-        const paintSw = () => { sw.style.display = (view === 'music' && both) ? 'flex' : 'none'; sw.querySelectorAll('span').forEach(x => { const on = x.getAttribute('data-sw') === view; x.style.background = on ? 'rgba(255,255,255,.92)' : 'transparent'; x.style.color = on ? '#1c1c1e' : 'rgba(235,235,245,.6)'; }); };
+        const paintSw = () => { sw.style.display = both ? 'flex' : 'none'; sw.querySelectorAll('span').forEach(x => { const on = x.getAttribute('data-sw') === view; x.style.background = on ? 'rgba(255,255,255,.92)' : 'transparent'; x.style.color = on ? '#1c1c1e' : 'rgba(235,235,245,.6)'; }); };
         const show = v => { view = v; if (v === 'music') mkEl(); if (el) el.style.display = v === 'music' ? 'block' : 'none'; gp.style.display = v === 'game' ? 'block' : 'none'; paintSw();
           const host = ref.s && ref.s.host, day = v === 'game' && dayG(); if (host) { host.toggleAttribute('hv-day', day); const sh = host.shadowRoot && host.shadowRoot.querySelector('.sh'); if (sh) sh.style.setProperty('--sbg', v === 'game' ? (day ? '#f2f2f7' : '#000') : '#121218'); } };
         const upd = h => { hCur = h; const gm = hvGame(h), mus = hvG4Music(this._config, h.states, gm), on = !!(gm && gm.active);
