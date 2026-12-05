@@ -6096,6 +6096,11 @@ function hvBattDev(h, ent, opt) {
 }
 function hvBattFmt(min) { const h = Math.floor(min / 60), m = min % 60; return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m`; }
 function hvBattSub(b) { return b.eta ? `Charging · Full in ${hvBattFmt(b.eta)}` : b.level != null ? `${b.level}% · Charging` : 'Charging'; }
+// Phone bars are often narrower than 358: pick the longest subtitle that fits the .t2 box (recomputed on resize).
+function hvBattSubCands(b) { if (!b.eta) return [hvBattSub(b)]; const e = hvBattFmt(b.eta); return [`Charging · Full in ${e}`, `Full in ${e}`, `Full ${e}`]; }
+function hvBattFitSub(el) { const t2 = el && el.querySelector && el.querySelector('.t2'), cands = t2 && t2._cands; if (!cands || !cands.length) return;
+  if (!t2.clientWidth) { if (t2._v !== cands[0]) { t2._v = cands[0]; t2.textContent = cands[0]; } return; }
+  for (const s of cands) { t2.textContent = s; t2._v = s; if (t2.scrollWidth <= t2.clientWidth) return; } }
 // Add Device: entities with a detectable level and a charging signal
 function hvBattCands(h) { const S = (h && h.states) || {}, seen = new Set(), out = [];
   for (const id of Object.keys(S)) { if (!/^(sensor|binary_sensor)\./.test(id) || !HV_BATT_SUF.test(id.split('.')[1])) continue; const p = hvBattPre(id); if (!p || seen.has(p)) continue; seen.add(p);
@@ -8864,7 +8869,7 @@ const HV_SET_CSS = `
 .pr .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.pr .nm{font-size:21px;font-weight:600;flex:none}.pr small{font-size:14px;color:var(--fg2)}.pr.on small{color:rgba(255,255,255,.82)}
 .ph{position:relative;display:flex;align-items:center;min-height:44px;margin:0 52px 10px 0}
 .nt{position:absolute;left:50%;transform:translateX(-50%);font-size:17px;font-weight:600;white-space:nowrap;max-width:60%;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
-.se.wide .ph{margin-left:52px}.se:not(.wide) .nt{display:none}.se:not(.wide) .sv{max-width:46vw}
+.se.wide .ph{margin-left:52px}.se:not(.wide) .nt{display:none}.se:not(.wide).nt-on .nt{display:block;left:calc(50% + 26px)}.se:not(.wide) .sv{max-width:46vw}
 .bk{all:unset;cursor:pointer;display:inline-flex;align-items:center;min-height:44px;padding-right:10px;font-size:17px;color:var(--blue);position:relative;z-index:1;max-width:46%;overflow:hidden;white-space:nowrap}.bk ha-icon{--mdc-icon-size:32px;display:flex;margin-left:-8px}
 .intro{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:22px 20px 20px;border-radius:12px;background:var(--card);margin:0 0 24px}
 .intro .sq{width:64px;height:64px;border-radius:15px}.intro .sq ha-icon{--mdc-icon-size:40px}.intro b{font-size:22px;font-weight:700}.intro p{margin:0;font-size:15px;color:var(--fg2);line-height:1.35;max-width:520px}
@@ -9524,7 +9529,7 @@ function hvOpenSettings(hub, app, from, goTo) {
     if (st.sub === 'about') { const c = st.cfg || {}, W = hvAboutPick(H(), 'wifi', c), B = hvAboutPick(H(), 'batt', c); o += '|' + sv(S, W.id) + sv(S, B.id) + (B.id ? sv(S, B.id.replace(/_battery_level$/, '_battery_state')) : '') + W.cands.length + B.cands.length + (H().config || {}).version; } return o; };
   const paintSide = () => { if (list) list.innerHTML = sideHtml(); };
   const shrinkAppsBack = () => { const bk = pane && pane.querySelector('.ph .bk[data-act="appsback"]'); if (!bk) return; const label = [...bk.childNodes].reverse().find(n => n.nodeType === 3 && /Apps & Integrations/.test(n.textContent || '')); if (!label) return; if (bk.scrollWidth > bk.clientWidth + 1) { label.textContent = 'Apps'; if (bk.getAttribute('aria-label') === 'Back to Apps & Integrations') bk.setAttribute('aria-label', 'Back to Apps'); } };
-  const paintPane = () => { if (!pane) return; const sy = pane.scrollTop; for (const f of forms.values()) f.remove(); if (ssPick) ssPick.remove(); if (fPick) fPick.remove(); pane.innerHTML = paneHtml(); ssMount(); fMount(); wpMount(); caMount(); fsMount(); pfMount(); ckMount(); abMount(); apMount(); pane.scrollTop = sy; formsMount(); if ((st.wide ? (st.page || 'general') : st.page) === 'apps') appsLoad(); pvPaint(hvBgLevel(st.cfg || {})); albCheck(); shrinkAppsBack(); };
+  const paintPane = () => { if (!pane) return; root.classList.toggle('nt-on', !st.wide && st.page === 'activitybar' && !st.sub); const sy = pane.scrollTop; for (const f of forms.values()) f.remove(); if (ssPick) ssPick.remove(); if (fPick) fPick.remove(); pane.innerHTML = paneHtml(); ssMount(); fMount(); wpMount(); caMount(); fsMount(); pfMount(); ckMount(); abMount(); apMount(); pane.scrollTop = sy; formsMount(); if ((st.wide ? (st.page || 'general') : st.page) === 'apps') appsLoad(); pvPaint(hvBgLevel(st.cfg || {})); albCheck(); shrinkAppsBack(); };
   const paint = () => { if (!root) return;
     if (!st.ready) { root.classList.remove('pg'); list.innerHTML = '<div class="grp"><div class="empty">Loading…</div></div>'; pane.innerHTML = ''; return; }
     if (st.nohub) { root.classList.add('nohub', 'pg'); root.classList.remove('wide'); side.style.display = 'none';
@@ -10775,7 +10780,7 @@ class HVHubCard extends HTMLElement {
     el.dataset.k = a.kind; el.dataset.e = a.id || '';
     if (a.kind === 'batt') { const b = a.b, R = 25.5, C = 2 * Math.PI * R;
       if (sig(`b|${b.icon}`)) base('bat', `<span class="ga bring"><svg class="rg" viewBox="0 0 57 57" aria-hidden="true"><circle class="tk" cx="28.5" cy="28.5" r="${R}" fill="none" stroke-width="6"/><circle class="fg" cx="28.5" cy="28.5" r="${R}" fill="none" stroke="#34c759" stroke-width="6" stroke-linecap="round"/></svg><span class="c">${HV_BATT_IC[b.icon] || HV_BATT_IC.batt}</span><span class="bolt">${HV_BATT_IC.bolt}</span></span><span class="tx"><b class="t1"></b><small class="t2"></small></span><span class="pct"></span>`);
-      T('.t1', b.name); T('.t2', hvBattSub(b)); T('.pct', b.level != null ? b.level + '%' : ''); const fg = el.querySelector('.fg'); if (fg) fg.setAttribute('stroke-dasharray', `${(C * (b.level || 0) / 100).toFixed(1)} ${C.toFixed(1)}`);
+      T('.t1', b.name); const t2 = el.querySelector('.t2'); if (t2) t2._cands = hvBattSubCands(b); T('.t2', (t2 && t2._cands || [hvBattSub(b)])[0]); T('.pct', b.level != null ? b.level + '%' : ''); hvBattFitSub(el); const fg = el.querySelector('.fg'); if (fg) fg.setAttribute('stroke-dasharray', `${(C * (b.level || 0) / 100).toFixed(1)} ${C.toFixed(1)}`);
       el.dataset.l = `${b.name}: ${hvBattSub(b)}${b.level != null ? ', ' + b.level + '%' : ''}`; return; }
     if (a.kind === 'music') { const at = a.st.attributes, rx = hvAirplayRx(a.st), pl = a.st.state === 'playing';
       if (sig(`m|${a.id}|${rx}|${pl}`)) base('', `<span class="ga"><span class="gart"></span></span><span class="tx"><b class="t1"></b><small class="t2"></small></span>` + (rx ? '' : `<span class="ct"><button data-a="pp" aria-label="${pl ? 'Pause' : 'Play'}">${pl ? HV_G4_SVG.pause : HV_G4_SVG.play}</button><button data-a="next" aria-label="Next track">${HV_G4_SVG.next}</button></span>`));
@@ -10852,10 +10857,13 @@ class HVHubCard extends HTMLElement {
         } }
       else putN((W - barW) / 2, pTop);
       this._g4FlowPort(cTop, ch, (!tab && vis) ? pTop : null, blk, H, cc, pc);
-      return;
+      this._g4FitBatt(n); return;
     }
     put(l, cLeft, cTop); putN(phone ? (W - barW) / 2 : pLeft, pTop);
+    this._g4FitBatt(n);
   }
+  _g4FitBatt(n) { const run = () => { const car = n && n._car; if (!car) return; for (const k of car.keys) { const el = car.pool.get(k); if (el && el.isConnected) hvBattFitSub(el); } };
+    run(); if (this._g4FitRaf) cancelAnimationFrame(this._g4FitRaf); this._g4FitRaf = requestAnimationFrame(() => { this._g4FitRaf = 0; run(); }); }
   // Portrait only: inset the scrollport below the top chrome (and a top-corner pill) and above the bottom safe area. The header lives in that scroller, so it is not sticky. If the packed rows would leave a dead band on the first screen, grow the row height so the last row reaches the safe area; a taller grid keeps square cells and scrolls.
   _g4FlowPort(cTop, ch, pTop, ph, H, cc, pc) {
     const w = this._w, g = this._g4G; if (!w || !g) return;
