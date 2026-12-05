@@ -5657,7 +5657,7 @@ const hvPTR = (() => { const owners = new Set(); let st = null, saved = null;
 const SHEET_EASE = 'cubic-bezier(.32,.72,0,1)';
 const SHEET_CSS = `:host{position:fixed;inset:0;z-index:9;font-family:${FONT};color:#fff;-webkit-tap-highlight-color:transparent}
 .scrim{position:absolute;inset:0;background:rgba(0,0,0,.45);opacity:0}
-.sh{position:absolute;left:0;right:0;bottom:0;top:var(--st,40px);border-radius:var(--sr,18px) var(--sr,18px) 0 0;overflow:hidden;background:var(--sbg,#16161c);
+.sh{position:absolute;left:0;right:0;bottom:0;top:var(--st,40px);border-radius:var(--sr,18px) var(--sr,18px) 0 0;overflow:hidden;overscroll-behavior:contain;background:var(--sbg,#16161c);
  box-shadow:0 -8px 32px rgba(0,0,0,.35);transform:translate3d(0,100%,0);contain:layout paint}
 .grab{position:absolute;left:0;right:0;top:0;height:34px;z-index:6;touch-action:none;cursor:grab}
 .grab::before{content:'';position:absolute;left:50%;top:7px;width:38px;height:5px;margin-left:-19px;border-radius:3px;background:rgba(255,255,255,.62);box-shadow:0 1px 4px rgba(0,0,30,.3)}
@@ -12935,9 +12935,9 @@ function hvIconHtml(icon) {
    follows the dashboard theme. Button taps go through hass.callService. */
 const HV_BTNS_CSS = `
 svg.hv-ico{width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);display:block;fill:currentColor;flex:none}
-.bp{position:absolute;inset:0;background:#ededf0;color:#3c3c43;font-family:${FONT};--tile:#fff;--ink:#3c3c43;--ink2:rgba(60,60,67,.62);--act-bg:#cdc6ef;--act-fg:#3f3399;--btn:#f0f0f4}
+.bp{position:absolute;inset:0;touch-action:pan-y;overscroll-behavior:contain;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;background:#ededf0;color:#3c3c43;font-family:${FONT};--tile:#fff;--ink:#3c3c43;--ink2:rgba(60,60,67,.62);--act-bg:#cdc6ef;--act-fg:#3f3399;--btn:#f0f0f4}
 .bp.dk{background:#000;--tile:#1c1c1e;--ink:#f5f5f7;--ink2:rgba(235,235,245,.62);--act-bg:#4a4290;--act-fg:#fff;--btn:#2c2c2e;color:#f5f5f7}
-.bgp{position:absolute;left:0;right:0;top:58px;bottom:56px;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;touch-action:pan-x;-webkit-overflow-scrolling:touch}
+.bgp{position:absolute;left:0;right:0;top:58px;bottom:56px;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;touch-action:pan-x;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
 .bgp::-webkit-scrollbar{display:none}
 .bg4{position:relative;flex:0 0 100%;width:100%;min-width:100%;height:100%;box-sizing:border-box;padding:0 16px;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);gap:14px;scroll-snap-align:start;scroll-snap-stop:always}
 .bg4.more{grid-template-rows:repeat(3,1fr)}
@@ -12985,6 +12985,27 @@ svg.hv-ico{width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);disp
 }
 .bt .pill ha-icon{--mdc-icon-size:16px;width:16px;height:16px;margin:0;color:inherit}
 `;
+/* Controls page: update the markup in place. The page used to be rebuilt with innerHTML every second, which detached the tile under a finger
+   mid-swipe (the browser then stopped sending the gesture, or the rebuild snapped the pager back to page 1). Keep the nodes, change only what differs. */
+function hvBtnsMorph(dst, html) {
+  const tpl = document.createElement('template'); tpl.innerHTML = html;
+  const sync = (a, b) => {
+    if (a.nodeType === 1 && b.nodeType === 1) {
+      for (const at of [...a.attributes]) if (!b.hasAttribute(at.name) && !(at.name === 'style' && a.classList.contains('bgp'))) a.removeAttribute(at.name);
+      for (const at of [...b.attributes]) { if (at.name === 'style' && a.classList.contains('bgp')) continue; if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value); }
+    }
+    const A = [...a.childNodes], B = [...b.childNodes];
+    for (let i = 0; i < B.length; i++) {
+      const x = A[i], y = B[i];
+      if (!x) a.appendChild(document.importNode(y, true));
+      else if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) a.replaceChild(document.importNode(y, true), x);
+      else if (x.nodeType === 1) sync(x, y);
+      else if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue;
+    }
+    for (let i = A.length - 1; i >= B.length; i--) a.removeChild(A[i]);
+  };
+  sync(dst, tpl.content);
+}
 function hvBtnsClockSvg(dark, now) {
   const fg = dark ? '#f5f5f7' : '#3c3c43', face = dark ? '#2c2c2e' : '#fff', rim = dark ? '#48484a' : '#d1d1d6';
   const d = now || new Date();
@@ -13103,9 +13124,13 @@ function hvOpenButtonsPage() {
         const pg = root._pg || 0;
         const html = `<div class="bgp">${`<div class="bg4">${therm}${clock}${tile('garage', 'garage', 'Garage', g ? (gClosed ? 'Closed' : 'Open') : '', false)}${tile('light', 'floor-lamp', nm(pick.light, 'Lights'), (pick.light && st(pick.light) && (st(pick.light).attributes.friendly_name ? '' : '')) || (lOn ? lBri : 'Off') ? ((st(pick.light)||{}).attributes.brightness != null && lOn ? lBri : (lOn ? 'On' : 'Off')) : (lOn ? 'On' : 'Off'), !!lOn)}${tile('pot', 'ceiling-light', nm(pick.pot, 'Pot Lights'), pOn ? 'On' : 'Off', !!pOn)}${tile('home', 'home', 'Home', '', false)}${tile('music', 'music', 'Music', mOn ? 'On' : 'Off', false)}${tile('morning', 'white-balance-sunny', nm(pick.morning, 'Good Morning'), '', false)}${tile('night', 'weather-night', nm(pick.night, 'Good Night'), '', false)}</div><div class="bg4 more">${more}</div>`}</div><div class="pgd"><i class="${pg === 0 ? 'on' : ''}"></i><i class="${pg === 1 ? 'on' : ''}"></i></div>`;
         if (root._swiping) return;
-        root.innerHTML = html;
+        // a finger is down or the pager is still moving: leave it alone (the next tick catches up)
+        const busy = (root._touch && Date.now() - root._touch < 4000) || (root._scrollAt && Date.now() - root._scrollAt < 400);
+        const first = !root.firstElementChild;
+        if (busy && !first) return;
+        if (first) root.innerHTML = html; else hvBtnsMorph(root, html);
         const bgp = root.querySelector('.bgp');
-        if (bgp) { bgp.style.scrollBehavior = 'auto'; bgp.scrollLeft = pg * (bgp.clientWidth || 0); }
+        if (bgp) { const want = pg * (bgp.clientWidth || 0); if (first || Math.abs((bgp.scrollLeft || 0) - want) > 1) { bgp.style.scrollBehavior = 'auto'; bgp.scrollLeft = want; } }
       };
       const call = (domain, service, data, target) => {
         const h = hassOf(); if (!h || !h.callService) return;
@@ -13157,7 +13182,7 @@ function hvOpenButtonsPage() {
       const onStart = (x, y) => { sw = { x, y, t: Date.now(), pg: curPg() }; if (root) root._swiping = true; };
       const onEnd = (x, y) => {
         if (!sw) return;
-        const dx = x - sw.x, dy = y - sw.y, from = sw.pg, ok = Math.abs(dx) > 70 && Math.abs(dy) < Math.abs(dx) * 0.6 && Date.now() - sw.t < 900;
+        const dx = x - sw.x, dy = y - sw.y, from = sw.pg, ok = Math.abs(dx) > 70 && Math.abs(dy) < Math.abs(dx) * 0.6 && (Date.now() - sw.t < 900 || Math.abs(dx) > innerWidth * 0.3);
         sw = null; if (root) root._swiping = false;
         if (!ok) { go(curPg(), false); return; }
         if (root) { root._didSwipe = true; setTimeout(() => { if (root) root._didSwipe = false; }, 350); }
@@ -13165,17 +13190,46 @@ function hvOpenButtonsPage() {
         else if (dx > 0) go(from - 1, false);
         else go(from + 1, false);
       };
-      bd.addEventListener('touchstart', e => { if (e.touches.length !== 1) return; const t = e.touches[0]; onStart(t.clientX, t.clientY); }, { passive: true });
-      bd.addEventListener('touchend', e => { if (!sw) return; const t = e.changedTouches[0]; onEnd(t.clientX, t.clientY); }, { passive: true });
-      bd.addEventListener('pointerdown', e => {
-        if (e.isPrimary === false || (e.pointerType === 'touch' && sw)) return;
+      // Listen on the whole sheet (not just the body) so a swipe that starts on the grab bar strip or the dots strip pages too.
+      // A finger inside the pager belongs to the browser's own pan + snap (touch-action: pan-x): the old code also ran here and its
+      // pointer capture / pointercancel handling made the gesture hit-or-miss on iPad. Touch outside the pager and mouse / pen use this handler.
+      const surf = bd.parentNode || bd;
+      surf.addEventListener('touchstart', e => {
+        if (e.touches.length !== 1) { sw = null; if (root) root._swiping = false; return; }
+        const b = bgpOf(), t = e.touches[0];
+        if (b && e.composedPath().includes(b)) { sw = null; sw2 = { x: t.clientX, y: t.clientY, t: Date.now(), pg: curPg() }; return; }
+        sw2 = null; onStart(t.clientX, t.clientY);
+      }, { passive: true });
+      // inside the pager the browser pans and snaps. If a clear flick still left us on the same page once it stopped moving, finish the page turn.
+      let sw2 = null;
+      const finishFlick = (s0, dir) => { const t0 = Date.now(), tick = () => { if (!root || !root.isConnected) return;
+        if (Date.now() - (root._scrollAt || 0) < 160 && Date.now() - t0 < 1400) { setTimeout(tick, 60); return; }
+        if (curPg() === s0.pg) go(Math.max(0, Math.min(1, s0.pg + dir)), false); }; setTimeout(tick, 60); };
+      surf.addEventListener('touchend', e => {
+        if (sw2) { const s0 = sw2, t = e.changedTouches[0]; sw2 = null; const dx = t.clientX - s0.x, dy = t.clientY - s0.y;
+          const flick = Math.abs(dx) > 70 && Math.abs(dy) < Math.abs(dx) * 0.6 && (Date.now() - s0.t < 900 || Math.abs(dx) > innerWidth * 0.3);
+          if (!flick) return;
+          if (root) { root._didSwipe = true; setTimeout(() => { if (root) root._didSwipe = false; }, 350); }
+          if (dx > 0 && s0.pg <= 0) close();
+          else if (dx < 0 ? s0.pg < 1 : s0.pg > 0) finishFlick(s0, dx < 0 ? 1 : -1);
+          return; }
+        if (!sw) return; const t = e.changedTouches[0]; onEnd(t.clientX, t.clientY); }, { passive: true });
+      surf.addEventListener('touchcancel', () => { sw = null; sw2 = null; if (root) root._swiping = false; }, { passive: true });
+      surf.addEventListener('pointerdown', e => {
+        if (e.pointerType === 'touch' || e.isPrimary === false) return;
         if (e.button != null && e.button > 0) return;
         onStart(e.clientX, e.clientY);
         try { if (e.currentTarget && e.pointerId != null) e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
       }, { passive: true });
-      bd.addEventListener('pointerup', e => { if (!sw) return; onEnd(e.clientX, e.clientY); }, { passive: true });
-      bd.addEventListener('pointercancel', () => { sw = null; if (root) root._swiping = false; }, { passive: true });
-      root.addEventListener('scroll', () => { if (!root) return; const pg = curPg(); root._pg = pg; syncDots(pg); }, true);
+      surf.addEventListener('pointerup', e => { if (e.pointerType === 'touch' || !sw) return; onEnd(e.clientX, e.clientY); }, { passive: true });
+      surf.addEventListener('pointercancel', e => { if (e.pointerType === 'touch') return; sw = null; if (root) root._swiping = false; }, { passive: true });
+      root.addEventListener('scroll', () => { if (!root) return; root._scrollAt = Date.now(); const pg = curPg(); root._pg = pg; syncDots(pg); }, true);
+      const tDown = () => { if (root) root._touch = Date.now(); }, tUp = () => { if (root) root._touch = 0; };
+      surf.addEventListener('touchstart', tDown, { passive: true, capture: true });
+      surf.addEventListener('touchend', tUp, { passive: true, capture: true });
+      surf.addEventListener('touchcancel', tUp, { passive: true, capture: true });
+      surf.addEventListener('pointerdown', tDown, { passive: true, capture: true });
+      surf.addEventListener('pointerup', tUp, { passive: true, capture: true });
       return {};
     }
   });
