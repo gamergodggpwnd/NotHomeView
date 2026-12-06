@@ -7800,7 +7800,7 @@ const HV_COOK_ART = ['radial-gradient(circle closest-side at 50% 50%,#e8603c 0 5
    The answer is read tolerantly (code fences, text around the JSON, other key names). No Home Assistant service is called. The built-in
    Home Assistant agent can't search the web, so it isn't asked at all. Saved web recipes are kept in this browser (localStorage), like the timers. */
 const HV_COOK_LS = { saved: 'hv_cook_saved', recent: 'hv_cook_recent', opened: 'hv_cook_opened', agent: 'hv_cook_agent', caps: 'hv_cook_agent_caps' };
-const HV_COOK_ASK_N = 6, HV_COOK_OPENED_MAX = 10;
+const HV_COOK_ASK_N = 6, HV_COOK_OPENED_MAX = 10, HV_COOK_OPENED_SHOW = 5;
 const HV_COOK_ASK_MS = 45000;
 const hvCookLsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
 const hvCookLsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
@@ -8462,7 +8462,7 @@ function hvOpenCooking(hub, app, at, opt) {
         : s && s.phase === 'results' ? `<button class="sx-row hi" data-sx="open"><span class="sq" style="background:var(--acc)">${hvCookIc('scene')}</span><div><b>${s.recipes.length} recipe${s.recipes.length === 1 ? '' : 's'} from ${esc(s.agent.name)}</b><small>“${esc(q)}”</small></div><span class="val">${hvCookIc('ret')}</span></button>`
         : `<button class="sx-row hi" data-sx="ask"><span class="sq" style="background:var(--acc)">${hvCookIc('scene')}</span><div><b>Ask ${esc(ag.name)}</b><small>“${esc(q)}”</small></div><span class="val">${hvCookIc('ret')}</span></button>`;
       return `<div class="sx-grp">${row}</div>${matchesHtml(q)}`; }
-    const openedBlock = () => { const a = hvCookOpenedGet(); if (!a.length) return '';
+    const openedBlock = () => { const a = hvCookOpenedGet().slice(0, HV_COOK_OPENED_SHOW); if (!a.length) return '';
       return `<div class="sx-gh">Recently opened</div><div class="sx-grp">${a.map((x, i) => `<button class="sx-row" data-sx="opened" data-i="${i}"><span class="sq" style="background:#8e8e93">${hvCookIc('flame')}</span><div><b>${esc(x.name)}</b><small>${esc(relTime(x.at || 0))}</small></div></button>`).join('')}</div>`; };
     if (sx.focus) { const rec = hvCookLsGet(HV_COOK_LS.recent, []).filter(x => x && x.q).slice(0, 3);
       const L = `<div class="sx-gh">Try asking ${esc(ag.name)}</div><div class="sx-grp">${HV_COOK_SUG.map(x => `<button class="sx-row" data-sx="sug" data-q="${esc(x[0])}"><span class="sq" style="background:${x[1]}">${hvCookIc(x[2])}</span><span style="flex:1;min-width:0">${esc(x[0])}</span><span class="val">${hvCookIc('ret')}</span></button>`).join('')}</div>`;
