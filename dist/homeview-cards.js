@@ -6213,7 +6213,7 @@ const HV_AP_L = { purple: 'Purple', blue: 'Blue', green: 'Green', orange: 'Orang
 const hvApTimesDay = () => { const s = HVT.sw; if (!s || s.mode !== 'times') return null; const m = t => { const p = String(t || '').split(':').map(Number); return isFinite(p[0]) ? p[0] * 60 + (p[1] || 0) : null; };
   const d = m(s.day), n = m(s.night), now = new Date().getHours() * 60 + new Date().getMinutes(); if (d == null || n == null || d === n) return null; return d < n ? now >= d && now < n : now >= d || now < n; };
 const HV_AP_CSS = `
-:host([ap]) .bg{background:var(--ap-bg) !important}:host([ap]) .bgi,:host([ap]) .bgx,:host([ap]) .ssface,:host([ap]) .tint,:host([ap]) .dim{display:none !important}
+:host([ap]:not([innerwp])) .bg{background:var(--ap-bg) !important}:host([ap]:not([innerwp])) .bgi,:host([ap]:not([innerwp])) .bgx,:host([ap]:not([innerwp])) .ssface,:host([ap]:not([innerwp])) .tint,:host([ap]:not([innerwp])) .dim{display:none !important}
 :host([ap=day]){--ap-bg:radial-gradient(900px 600px at 15% 10%,#ffffff 0%,rgba(255,255,255,0) 60%),radial-gradient(700px 600px at 95% 100%,#dcd6f5 0%,rgba(220,214,245,0) 70%),linear-gradient(160deg,#f3f3f8,#e9e8f2);color:#3c3c43;--hv-bg:var(--ap-tile,#ffffff)}
 :host([ap=night]){--ap-bg:radial-gradient(800px 600px at 10% 0%,#2a2550 0%,rgba(42,37,80,0) 60%),radial-gradient(700px 600px at 100% 100%,#1b2a4a 0%,rgba(27,42,74,0) 70%),#08080c;--hv-bg:var(--ap-tile,#1c1c1e);--hv-border:rgba(255,255,255,.06);--hv-blur:none;--hv-bg-on:var(--ap-on-bg);--hv-text-on:var(--ap-on-fg);--hv-icon-on:var(--ap-on-fg)}
 :host([ap=day]){--hv-bg-on:var(--ap-on-bg);--hv-text-on:var(--ap-on-fg);--hv-icon-on:var(--ap-on-fg)}
@@ -11149,6 +11149,7 @@ class HVHubCard extends HTMLElement {
     st('--bgt', String(L.bgt)); st('--tint', L.tint.toFixed(4)); st('--dsc', L.dsc.toFixed(4)); st('--dmix', L.mix.toFixed(4)); st('--sat', String(L.sat));
     // the Inner wallpaper (hvInnerMode): the Photos tile photo, the parked screensaver face, or a picture / gradient / colour
     const md = this._innerMode(), was = this._im; this._im = md.m;
+    this.toggleAttribute('innerwp', !hvInner(c).legacy); // a picked Inner wallpaper shows through Appearance (day / night tiles stay)
     this.toggleAttribute('bgphoto', md.m === 'photos' && c.photo_backdrop !== false && !!this._cur && L !== HV_BG_LEVELS[1]);
     this.toggleAttribute('sswall', md.m === 'face' && L !== HV_BG_LEVELS[1]); this.toggleAttribute('bgx', md.m === 'x');
     try { this._paintInner(md); } catch (e) {} try { this._ssWallPaint(); } catch (e) {}
@@ -17342,7 +17343,13 @@ function hvWallpaperUI(ctx) {
     mk('outer', 'Outer', x.l, d => outer(d, st));
     const di = mk('inner', 'Inner', I.match ? 'Matches Outer' : ({ photos: 'Photos', device: 'Device photo', ha: 'Home Assistant photo', gradient: 'Gradient', color: 'Colour' })[I.type], d => inner(d, hvInnerMode(ctx.cfg(), st), lvl(), wide ? 380 : 190));
     if (I.match) di.insertAdjacentHTML('beforeend', '<span class="mt">Matches</span>');
-    toggleRow(w.querySelector('.wp-panel'), () => ctx.refresh()); return w; };
+    toggleRow(w.querySelector('.wp-panel'), () => ctx.refresh());
+    // keep the Inner preview in step with a saved change (Customize › Use, another dashboard, or a late media URL)
+    const iwSig = () => { const x = hvInner(ctx.cfg()), n = lvl(); return JSON.stringify([x.type, x.value, x.match, n, style()]); };
+    let iw0 = iwSig();
+    const iwTick = () => { if (!w.isConnected) { clearInterval(iwIv); return; } const n = iwSig(); if (n === iw0) return; iw0 = n; ctx.refresh(); };
+    const iwIv = setInterval(iwTick, 400);
+    return w; };
   // --- Outer: the gallery of screensaver styles
   const outerGallery = () => { const w = document.createElement('div'), st = style(); w.className = 'wp-gal';
     for (const x of HV_SSS) { const row = document.createElement('div'); row.className = 'gi'; row.dataset.v = x.v; row.setAttribute('role', 'button'); row.tabIndex = 0; const cur = x.v === st;
