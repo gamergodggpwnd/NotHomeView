@@ -4,9 +4,10 @@
 
 **Apple‑HomePad‑style frosted‑glass dashboards for Home Assistant – no YAML needed.**
 
-NotHomeView gives you 22 good‑looking cards (thermostat, lights, scenes, music with a full "Now Playing" screen, cameras,
-batteries, people, a Home Screen, TV, calendar, a screensaver settings popup and more), two themes (**HomeView Glass** and **HomeView Light**) and two
-ready‑made example dashboards. Every card has a visual editor and a simple **Size** dropdown, so you build and change the
+NotHomeView V2 gives you a full set of good‑looking cards (Home Screen, thermostat, lights, scenes, Media with a full "Now Playing" screen, cameras,
+batteries, people, TV, calendar and more), an **Activity Bar** for media, games, timers and charging, Night / Day themes with a
+label halo, a time‑of‑day screensaver, custom Home Screen apps, a redesigned Home app and ready‑made example dashboards.
+Every card has a visual editor and a simple **Size** dropdown, so you build and change the
 dashboard with clicks instead of code.
 
 
