@@ -13708,6 +13708,7 @@ function hvSetupBuild(data, url) {
   const apps = [hubAppBase('home')];
   for (const k of ['security', 'media', 'weather', 'lights', 'climate', 'garage', 'rooms']) { if (apps.length >= 4) break; const a = app(k); if (a) apps.push(a); }
   if (cals.length) apps.push(hubAppBase('calendar'));
+  for (const k of ['reminders', 'cooking', 'settings']) { const a = hubAppBase(k); if (a) apps.push(a); } // 2.0.1: the V2 apps (Reminders, Cooking, Settings > Activity Bar)
   // Home Screen, laid out like the NotHomeView home screen: wallpaper, greeting, apps, photos, now playing, house tile, calendar
   const hub = { type: 'custom:homeview-hub-card', full_width: true, theme: 'auto', apps, wallpaper: HV_SETUP_WALL, bg_blur_level: 4, photo_size: 'square', calendar_rows: '2', grid_options: { columns: 'full', rows: 'auto' } };
   if (weather) hub.weather_entity = weather; if (people.length) hub.fallback_person = people[0];
@@ -13783,9 +13784,12 @@ async function hvSetupCreate(hass, onStep) {
   let url = 'nothome-view', n = 2; const used = new Set((list || []).map(d => d.url_path)); while (used.has(url)) url = `nothome-view-${n++}`;
   if (onStep) onStep('Reading your devices and rooms…'); const { config, summary } = hvSetupBuild(await hvSetupData(hass), url);
   if (onStep) onStep('Creating the dashboard…');
-  await hass.callWS({ type: 'lovelace/dashboards/create', url_path: url, title: 'NotHomeView', icon: 'mdi:home-variant', show_in_sidebar: true, require_admin: false, mode: 'storage' });
-  if (onStep) onStep('Adding pages…'); await hass.callWS({ type: 'lovelace/config/save', url_path: url, config });
-  return { url, summary }; }
+  let made = null; for (let k = 0; k < 4 && !made; k++) { // 2.0.1: a url taken meanwhile (or listed late) -> try the next one instead of failing
+    try { await hass.callWS({ type: 'lovelace/dashboards/create', url_path: url, title: 'NotHomeView', icon: 'mdi:home-variant', show_in_sidebar: true, require_admin: false, mode: 'storage' }); made = url; }
+    catch (e) { if (!/already|exist|in use|taken/i.test(String((e && (e.message || e.code)) || e)) || k === 3) throw e; url = `nothome-view-${n++}`; } }
+  const built = hvSetupBuild(await hvSetupData(hass), url);
+  if (onStep) onStep('Adding pages…'); await hass.callWS({ type: 'lovelace/config/save', url_path: url, config: built.config });
+  return { url, summary: built.summary }; }
 const SETUP_CSS = `:host{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;font-family:${FONT};-webkit-tap-highlight-color:transparent;
  --fg:#fff;--fg2:rgba(235,235,245,.66);--card:linear-gradient(150deg,rgba(66,60,120,.62) 0%,rgba(26,26,58,.74) 100%);--bd:rgba(255,255,255,.22);--btn:rgba(255,255,255,.14);--sh:0 30px 80px rgba(0,0,30,.5)}
 :host([day]){--fg:#1c1c1e;--fg2:rgba(60,60,67,.7);--card:linear-gradient(150deg,rgba(255,255,255,.88) 0%,rgba(236,242,255,.78) 100%);--bd:rgba(255,255,255,.7);--btn:rgba(120,120,128,.14);--sh:0 30px 80px rgba(40,60,120,.28)}
@@ -13834,6 +13838,16 @@ async function hvSetupMaybe(hass) {
   if (hvSetupKiosk(hass)) return 'kiosk';
   hvSetupDialog(hass); return 'shown'; }
 const hvHaHass = () => { const ha = document.querySelector('home-assistant'); return ha && ha.hass; };
+/* 2.0.1: Settings > Dashboards > Add dashboard > "NotHomeView" (a custom dashboard strategy, ll-strategy-dashboard-nothomeview).
+   The dashboard is generated from this Home Assistant's own devices with the same builder as the setup dialog (V2 Home Screen with
+   Media, Reminders, Cooking and Settings). Strategy dashboards are read-only until "Take control" (pencil menu), like HA's own Areas one. */
+if (typeof customElements !== 'undefined' && !customElements.get('ll-strategy-dashboard-nothomeview')) {
+  customElements.define('ll-strategy-dashboard-nothomeview', class extends HTMLElement {
+    static async generate(config, hass) { const seg = decodeURIComponent((location.pathname || '').split('/')[1] || ''), pn = hass && hass.panels && hass.panels[seg];
+      const url = pn && pn.component_name === 'lovelace' ? seg : 'lovelace'; return hvSetupBuild(await hvSetupData(hass), url).config; } });
+}
+if (typeof window !== 'undefined') { window.customStrategies = window.customStrategies || [];
+  if (!window.customStrategies.some(x => x && x.type === 'nothomeview' && x.strategyType === 'dashboard')) window.customStrategies.push({ type: 'nothomeview', strategyType: 'dashboard', name: 'NotHomeView', description: 'The NotHomeView V2 Home Screen and app pages, built from your own devices and rooms.', documentationURL: 'https://github.com/gamergodggpwnd/NotHomeView#install-step-by-step' }); }
 window.NotHomeView = Object.assign(window.NotHomeView || {}, {
   setup: opts => { const h = hvHaHass(); return h ? hvSetupDialog(h, Object.assign({ force: true }, opts)) : null; },
   dryRun: async (url = 'nothome-view') => { const h = hvHaHass(); return hvSetupBuild(await hvSetupData(h), url); }, // returns the config, saves nothing
