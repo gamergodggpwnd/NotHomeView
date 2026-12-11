@@ -3,7 +3,7 @@
  *         homeview-group-card, homeview-scene-card, homeview-music-card, homeview-nav-card, homeview-edit-button-card
  *  Every card has a visual editor (ha-form). Look = HomeView glass tiles; colours come from the
  *  HomeView CSS variables (--hv-*) set by the HomeView theme / style helper, with glass fall-backs. */
-const HV_VERSION = '2.0.1'; // Settings › General › About shows this. This V2 branch reports 2.0 (the last published tag is still v1.7).
+const HV_VERSION = '2.0.2'; // Settings › General › About shows this. This V2 branch reports 2.0 (the last published tag is still v1.7).
 // Registered colour properties so a scene background written as linear-gradient(var(--hv-bg-top), var(--hv-bg-bottom))
 // can fade smoothly between scenes (plain gradients can't transition). Unused unless a dashboard style sets them.
 try { if (window.CSS && CSS.registerProperty) for (const n of ['--hv-bg-top', '--hv-bg-bottom'])
@@ -9018,6 +9018,30 @@ const hvGhRel = { key: 'hvGhRel', url: 'https://api.github.com/repos/gamergodggp
     this.p = fetch(this.url, { headers: { Accept: 'application/vnd.github+json' } }).then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))
       .then(j => { const v = { t: Date.now(), tag: String(j.tag_name || ''), name: String(j.name || j.tag_name || ''), url: String(j.html_url || '') }; mhLs.set(this.key, v); return v.tag ? v : null; })
       .catch(() => { if (c) mhLs.set(this.key, Object.assign({}, c, { t: Date.now() })); return this.get(); }).finally(() => { this.p = null; }); return this.p; } };
+/* 2.0.2 auto-reload: when a NotHomeView update is installed (the HACS update entity's installed_version is newer than the build
+   running in this tab, e.g. a stale cached dashboard or an update done while it was open), reload once so the new version and its
+   fixes load. Checked on load, every minute, and when the tab / app comes back. Loop guard: one reload per target version per tab
+   (sessionStorage). Before reloading, the script file is re-fetched with cache:'reload' so the Companion app's HTTP cache is refreshed.
+   Dashboards pinned to a CDN build (NotHomeView@<sha or tag> in the resource URL) never reload; Settings says which build they use.
+   Waits while a text field is focused or the card editor is open. */
+const hvAutoReload = { KEY: 'hvAutoReload', st: { target: '', reloading: false },
+  pinned() { try { return hvNhvBuild(); } catch (e) { return ''; } },
+  installed(hass) { for (const x of Object.values((hass && hass.states) || {})) if (x.entity_id.startsWith('update.') && hvUpdRank(x) === 0) { const v = hvUpdNormV((x.attributes || {}).installed_version); if (v) return v; } return ''; },
+  newer(hass) { const v = this.installed(hass); return v && hvVerCmp(v, HV_VERSION) > 0 ? v : ''; },
+  tried(v) { try { const g = JSON.parse(sessionStorage.getItem(this.KEY) || 'null'); return !!(g && g.v === v); } catch (e) { return true; } },
+  mark(v) { try { sessionStorage.setItem(this.KEY, JSON.stringify({ v, t: Date.now() })); return this.tried(v); } catch (e) { return false; } },
+  busy() { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || hvEdOpen(); },
+  files() { const u = new Set(); try { for (const x of document.scripts) if (/homeview-cards(\.min)?\.js/.test(x.src || '')) u.add(x.src); for (const x of performance.getEntriesByType('resource')) if (/homeview-cards(\.min)?\.js/.test(x.name || '')) u.add(x.name); } catch (e) {} return [...u].filter(x => !/NotHomeView@/.test(x)); },
+  async refresh() { await Promise.race([Promise.all(this.files().map(u => fetch(u, { cache: 'reload' }).catch(() => null))), new Promise(r => setTimeout(r, 4000))]); },
+  reload() { location.reload(); },
+  async check(hass) { hass = hass || (typeof hvHaHass === 'function' ? hvHaHass() : null); if (!hass || this.st.reloading) return ''; const v = this.newer(hass);
+    if (!v || this.pinned() || this.tried(v) || this.busy()) return ''; if (!this.mark(v)) return ''; // no usable sessionStorage = no guard = no reload
+    this.st = { target: v, reloading: true }; try { hvToast('NotHomeView updated to ' + v + ', reloading…'); } catch (e) {}
+    await this.refresh(); await new Promise(r => setTimeout(r, 1200)); this.reload(); return v; } };
+if (typeof window !== 'undefined') { window.NotHomeView = Object.assign(window.NotHomeView || {}, { autoReload: hvAutoReload });
+  if (!window.__hvArBoot && !window.__hvNoAutoReload && typeof document !== 'undefined' && document.body) { window.__hvArBoot = true;
+    const run = () => { hvAutoReload.check().catch(() => {}); };
+    setTimeout(run, 6000); setInterval(run, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(run, 500); }); window.addEventListener('focus', run); } }
 const hvUpdCount = hass => hvUpdList(hass).length + (!hvUpdHasNhv(hass) && hvGhRel.newer() ? 1 : 0);
 /* Recently Updated (Settings › General › Software Update): the last 10
    installed_version changes, newest first, each as "previous → new".
@@ -9493,6 +9517,7 @@ function hvOpenSettings(hub, app, from, goTo) {
   };
   const updHtml = () => { const h0 = H(), L = hvUpdList(h0), gh = !hvUpdHasNhv(h0) && hvGhRel.newer(), last = st.ulast || mhLs.get('hvUpdChecked'), ha = (h0.config && h0.config.version) || 'Unknown';
     let h = phSub('subback', 'Software Update');
+    if (hvAutoReload.st.reloading) h += `<div class="ban" role="status">Updated to ${esc(hvAutoReload.st.target)}, reloading…</div>`;
     if (!admin) h += '<div class="ban" role="note">An admin has to check for and install updates. You can see what\'s available.</div>';
     if (st.uchk) h += '<div class="grp"><div class="r"><span class="l">Checking for updates…</span><span class="spin" aria-hidden="true"></span></div></div>';
     if (!L.length && !gh) h += `<div class="grp"><div class="utd"><span class="okc"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><b>Everything is up to date</b>${last ? `<small>Last checked ${esc(ago(last))}</small>` : ''}</div></div>`;
@@ -9507,7 +9532,9 @@ function hvOpenSettings(hub, app, from, goTo) {
       for (const x of L) { const a = x.attributes || {}; h += `<button class="ur" data-act="updopen" data-id="${esc(x.entity_id)}"><span>${uIcon(x)}</span><span class="tx"><span class="l">${esc(hvUpdName(x))}</span><small>${esc(a.installed_version || '?')} → ${esc(a.latest_version || '?')}${hvUpdBusy(x) ? ' · Installing…' : ''}</small>${pbar(x)}</span><ha-icon class="ch" icon="mdi:chevron-right"></ha-icon></button>`; }
       h += '</div>'; if (last) h += `<div class="gh" style="text-transform:none">Last checked ${esc(ago(last))}</div>`; }
     if (admin) h += `<div class="grp"><button class="r act" data-act="updcheck"${st.uchk ? ' disabled' : ''}><span class="sq" style="--c:var(--blue)"><ha-icon icon="mdi:refresh"></ha-icon></span><span class="tx"><span class="l">Check Now</span></span></button></div>`;
-    h += `<div class="gh">Your versions</div><div class="grp">${kv('Home Assistant', ha, { copy: ha })}${kv('NotHomeView', hvVerStr(), { copy: hvVerStr() })}</div>`;
+    const inst = hvAutoReload.installed(h0), pin = hvAutoReload.pinned();
+    h += `<div class="gh">Your versions</div><div class="grp">${kv('Home Assistant', ha, { copy: ha })}${kv('NotHomeView', hvVerStr(), { copy: hvVerStr() })}${inst && hvVerCmp(inst, HV_VERSION) !== 0 ? kv('NotHomeView installed', inst, { copy: inst }) : ''}</div>`;
+    if (pin) h += `<div class="ban" role="note" data-pinned>This dashboard is pinned to build ${esc(pin)}. It stays on that build and won't reload by itself when NotHomeView updates.</div>`;
     const recent = hvUpdRecentList(st.uhist || [], null, hvUpdRemember(h0));
     if (recent.length) h += `<div class="gh">Recently Updated</div><div class="grp" data-upd-recent>${recent.map(r => `<div class="r" data-upd-row><span class="l">${esc(r.name)}</span><span class="v">${esc(r.from + ' → ' + r.to)}</span></div>`).join('')}</div>`;
     return h; };
@@ -9533,7 +9560,7 @@ function hvOpenSettings(hub, app, from, goTo) {
   const subGo = v => { st.sub = v; st.ucf = null; paintPane(); st.usig = subSig(); if (pane) pane.scrollTop = 0; const bd = root && root.parentNode; if (bd && !st.wide) bd.scrollTop = 0; };
   const uCheck = async () => { if (!admin || st.uchk) return; const ids = Object.keys(H().states || {}).filter(k => k.startsWith('update.')); st.uchk = true; if (st.sub === 'update') paintPane();
     try { if (ids.length) await H().callService('homeassistant', 'update_entity', { entity_id: ids }); } catch (e) { flash('Couldn\'t check: ' + ((e && (e.message || e.code)) || e), true); }
-    await Promise.all([new Promise(r => setTimeout(r, 1200)), hvGhRel.load(true)]); st.uchk = false; st.ulast = Date.now(); mhLs.set('hvUpdChecked', st.ulast); if (root && root.isConnected) { paintSide(); if (st.sub === 'update') paintPane(); } };
+    await Promise.all([new Promise(r => setTimeout(r, 1200)), hvGhRel.load(true)]); st.uchk = false; st.ulast = Date.now(); mhLs.set('hvUpdChecked', st.ulast); hvAutoReload.check(H()).catch(() => {}); if (root && root.isConnected) { paintSide(); if (st.sub === 'update') paintPane(); } };
   const uInstall = async id => { const x = H().states[id]; if (!x) return; const f = Number((x.attributes || {}).supported_features) || 0, data = { entity_id: id }; if ((f & 8) && st.ubk) data.backup = true;
     st.ucf = null; st.uins = id; paintPane(); flash('Installing ' + hvUpdName(x) + '…');
     try { await H().callService('update', 'install', data); } catch (e) { flash('Not installed: ' + ((e && (e.message || e.code)) || e), true); } finally { st.uins = null; if (root && root.isConnected) paintPane(); } };
@@ -9616,7 +9643,7 @@ function hvOpenSettings(hub, app, from, goTo) {
       root.addEventListener('pointerdown', e => { const t = e.target.closest && e.target.closest('[data-copy]'); if (!t) return; clearTimeout(st.cpT); // long press copies a version
         st.cpT = setTimeout(() => { const v = t.dataset.copy; try { navigator.clipboard.writeText(v).then(() => flash('Copied ' + v), () => flash('Couldn\'t copy', true)); } catch (z) { flash('Couldn\'t copy', true); } }, 600); });
       for (const ty of ['pointerup', 'pointercancel', 'pointerleave']) root.addEventListener(ty, () => clearTimeout(st.cpT), true);
-      return { set hass(h) { const us = subSig(); if (us !== st.usig) { const first = st.usig === undefined; st.usig = us; if (!first && st.ready && !st.nohub) { paintSide(); if (st.sub || (st.wide ? (st.page || 'general') : st.page) === 'general') paintPane(); } }
+      return { set hass(h) { hvAutoReload.check(h).catch(() => {}); if (hvAutoReload.st.reloading && st.sub === 'update' && st.ready) paintPane(); const us = subSig(); if (us !== st.usig) { const first = st.usig === undefined; st.usig = us; if (!first && st.ready && !st.nohub) { paintSide(); if (st.sub || (st.wide ? (st.page || 'general') : st.page) === 'general') paintPane(); } }
         const sig = (st.page === 'person' || !st.page || st.wide) ? JSON.stringify((personOf() || {}).attributes || {}) : ''; if (sig !== st.psig) { const first = st.psig === undefined; st.psig = sig; if (!first) paintSide(); } } }; } });
   hvOpenSettings.cur = s; if (hub) { hub._sheetO = s; } st.usig = subSig(); // later hass changes repaint the badge / About / Software Update
   hvGhRel.load(false).then(() => { if (!root || !root.isConnected || st.nohub || !st.ready) return; paintSide(); if (st.sub === 'update' || (!st.sub && (st.wide ? (st.page || 'general') : st.page) === 'general')) paintPane(); }); // the General badge (cached 6 h)
