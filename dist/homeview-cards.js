@@ -947,7 +947,7 @@ class HVSceneCard extends HVEntityCard {
 }
 class HVMusicCard extends HVEntityCard {
   static get defaults() { return Object.assign({ show_media: true, now_playing: true }, NP_TILE_DEFAULTS); }
-  static getStubConfig(hass) { return { entity: Object.keys(hass.states).find(k => k.startsWith('media_player.')) || 'media_player.example', name: 'Music', icon: 'mdi:music' }; }
+  static getStubConfig(hass) { return { entity: Object.keys(hass.states).find(k => k.startsWith('media_player.')) || 'media_player.example', name: 'Media', icon: 'mdi:music' }; }
   watched() { const c = this._config || {}; return [c.entity].concat(c.entities || []).filter(Boolean); }
   _player() {
     const c = this._config, ids = [c.entity].concat(c.entities || []).filter(Boolean);
@@ -960,7 +960,7 @@ class HVMusicCard extends HVEntityCard {
     if (c.show_media !== false && p && ['playing', 'paused'].includes(p.state) && !generic)
       sec = a.media_title + (a.media_artist && c.show_artist !== false ? ' · ' + a.media_artist : '');
     if (c.show_state === false) sec = '';
-    return { stateObj: p, icon: c.icon, name: c.name != null ? c.name : 'Music', secondary: p ? sec : 'Not found', active: stateActive(p), layout: c.layout };
+    return { stateObj: p, icon: c.icon, name: c.name != null ? (c.name === 'Music' ? 'Media' : c.name) : 'Media', secondary: p ? sec : 'Not found', active: stateActive(p), layout: c.layout };
   }
   // Tap = HomeView Now Playing popup, built right now from this tile's own entity + entities ("Speakers to switch between")
   // and its popup toggles, so the speaker list lives in one place. Off (now_playing: false) = the normal Tap action.
@@ -1674,7 +1674,7 @@ class HVNowPlayingCard extends HTMLElement {
       <div class="pop out"></div><div class="grab" aria-hidden="true"></div></ha-card>`;
     else this.shadowRoot.innerHTML = `<style>${NP_CSS}</style><ha-card><div class="bg"><i></i><i></i><div class="shade"></div></div>
       <div class="w">
-        <div class="top"><button class="rb glass" data-a="app" aria-label="Music"><ha-icon icon="mdi:music-note"></ha-icon></button>
+        <div class="top"><button class="rb glass" data-a="app" aria-label="Media"><ha-icon icon="mdi:music-note"></ha-icon></button>
           <div class="pill glass"><button data-a="output" aria-label="Output"><ha-icon icon="mdi:cast-audio"></ha-icon></button><button data-a="volume" aria-label="Volume"><ha-icon class="vi" icon="mdi:volume-high"></ha-icon></button></div></div>
         <div class="stage"><div class="art"><div class="ph"><ha-icon icon="mdi:music-note"></ha-icon></div><img alt=""><img alt=""></div>
           <div class="meta"><div class="tx"><div class="t"></div><div class="ar"></div></div><button class="more glass" data-a="more" aria-label="More"><ha-icon icon="mdi:dots-horizontal"></ha-icon></button></div></div>
@@ -1829,7 +1829,7 @@ HVNowPlayingCard.schema = [
     { name: 'popup_style', selector: { select: { mode: 'dropdown', options: [{ value: 'window', label: 'Window (rounded panel)' }, { value: 'fullscreen', label: 'Full screen (edge to edge, safe areas)' }] } } },
     { name: 'swipe_to_close', selector: { boolean: {} } }] }];
 Object.assign(LABELS, { popup_style: 'Popup style', swipe_to_close: 'Swipe down to close (shows a grabber)' });
-Object.assign(HELPERS, { popup_style: 'Full screen also needs the popup itself to be full screen; the Music tile sets that up for you.' });
+Object.assign(HELPERS, { popup_style: 'Full screen also needs the popup itself to be full screen; the Media tile sets that up for you.' });
 Object.assign(LABELS, { auto_select: 'Show whichever player is playing first', art_background: 'Blurred artwork background (crossfades on track change)', show_progress: 'Progress bar',
   show_volume: 'Volume button', show_output: 'Speaker / output picker', show_extra: 'Lyrics, queue and … buttons (open more-info)', uppercase_title: 'Uppercase title',
   idle_title: 'Text when nothing is playing (default "Not Playing")', output_title: 'Speaker list heading (default "Speakers")', height: 'Fixed height (CSS)' });
@@ -4795,9 +4795,9 @@ const HV_GAL_XL = [['big', 'Large', 4, 4]];
 const HV_GAL = {
   thermostat: { name: 'Thermostat', ico: 'mdi:thermostat', bg: 'linear-gradient(180deg,#ff9f0a 0%,#ff6b00 100%)', desc: 'Set point, mode and current temperature, from a climate entity.', tag: 'homeview-thermostat-card', sizes: HV_GAL_SZ, need: 'climate.', miss: 'No climate entity in Home Assistant', keys: 'climate climate control heat cool' },
   light: { name: 'Lights', ico: 'mdi:lightbulb', bg: 'linear-gradient(180deg,#ffd60a 0%,#ff9f0a 100%)', fg: '#1c1c1e', desc: 'A light tile: tap to toggle, with brightness on the tile.', tag: 'homeview-light-card', sizes: HV_GAL_SZ, need: 'light.', miss: 'No light entity in Home Assistant', keys: 'light lights lamp brightness' },
-  music: { name: 'Music', ico: 'mdi:music', bg: 'linear-gradient(180deg,#ff375f 0%,#c9346c 100%)', desc: 'What is playing, from a media player. Tap opens Now Playing.', tag: 'homeview-music-card', sizes: HV_GAL_SZ, need: 'media_player.', miss: 'No media player in Home Assistant', keys: 'music media speaker now playing' },
+  music: { name: 'Media', ico: 'mdi:music', bg: 'linear-gradient(180deg,#ff375f 0%,#c9346c 100%)', desc: 'What is playing, from a media player. Tap opens Now Playing.', tag: 'homeview-music-card', sizes: HV_GAL_SZ, need: 'media_player.', miss: 'No media player in Home Assistant', keys: 'music media speaker now playing' },
   nowplaying: { name: 'Now Playing', ico: 'mdi:play-box-multiple', bg: 'linear-gradient(180deg,#bf5af2 0%,#7d3cff 100%)', desc: 'Artwork, transport, progress and volume for a media player.', tag: 'homeview-now-playing-card', sizes: HV_GAL_LG, need: 'media_player.', miss: 'No media player in Home Assistant', keys: 'now playing media music artwork' },
-  tv: { name: 'TV', ico: 'mdi:television', bg: 'linear-gradient(180deg,#64d2ff 0%,#0a84ff 100%)', desc: 'A TV tile like Music; tap opens the TV player and remote.', tag: 'homeview-tv-card', sizes: HV_GAL_SZ, need: 'media_player.', miss: 'No media player in Home Assistant', keys: 'tv television remote' },
+  tv: { name: 'TV', ico: 'mdi:television', bg: 'linear-gradient(180deg,#64d2ff 0%,#0a84ff 100%)', desc: 'A TV tile like Media; tap opens the TV player and remote.', tag: 'homeview-tv-card', sizes: HV_GAL_SZ, need: 'media_player.', miss: 'No media player in Home Assistant', keys: 'tv television remote' },
   tvplayer: { name: 'TV Player', ico: 'mdi:television-play', bg: 'linear-gradient(180deg,#5e5ce6 0%,#3634a3 100%)', desc: 'The TV player on its own: picture, transport, apps and remote.', tag: 'homeview-tv-player-card', sizes: HV_GAL_LG, need: 'media_player.', miss: 'No media player in Home Assistant', keys: 'tv player television remote' },
   camera: { name: 'Camera', ico: 'mdi:cctv', bg: 'linear-gradient(180deg,#8e8e93 0%,#636366 100%)', desc: 'A live camera tile, with a name overlay. Tap for a larger view.', tag: 'homeview-camera-card', sizes: HV_GAL_SZ, need: 'camera.', miss: 'No camera entity in Home Assistant', keys: 'camera security doorbell cctv' },
   garage: { name: 'Garage', ico: 'mdi:garage', bg: 'linear-gradient(180deg,#acacb0 0%,#6e6e73 100%)', desc: 'Open or close a garage door, with optional confirmation.', tag: 'homeview-garage-card', sizes: HV_GAL_SZ, need: 'cover.', miss: 'No cover entity in Home Assistant', keys: 'garage door cover security' },
@@ -4988,7 +4988,7 @@ const hvHubArr = { hub: null, orig: null, ctl: new Map(), timer: null, drag: nul
   // an app's target is its whole cell (the icon and its label), not only the icon, so a slightly off-centre press still picks it up
   box(it) { const r = it.el.getBoundingClientRect(), M = this.hub && this.hub._hgM; if (it.kind !== 'app' || !M || !r.width) return r;
     const w = Math.max(r.width, M.C), h = Math.max(r.height, M.R), l = r.left + r.width / 2 - w / 2; return { left: l, top: r.top, width: w, height: h, right: l + w, bottom: r.top + h }; },
-  label(it) { const c = this.hub._config; if (it.kind === 'app') return (c.apps[it.i] && c.apps[it.i].name) || 'App'; if (it.kind === 'photo') return c.photo_label || 'Photos'; if (it.kind === 'cal') return c.calendar_title || 'Calendar';
+  label(it) { const c = this.hub._config; if (it.kind === 'app') { const a0 = c.apps[it.i]; return (a0 && a0.kind === 'now_playing' ? hvAppName(a0) : a0 && a0.name) || 'App'; } if (it.kind === 'photo') return c.photo_label || 'Photos'; if (it.kind === 'cal') return c.calendar_title || 'Calendar';
     if (it.kind === 'card') { const x = (c.home_cards || [])[it.i] || {}, ty = x.type === 'calendar' ? 'calendar' : 'weather'; return `${ty === 'calendar' ? 'Calendar' : 'Weather'} · ${hwSize(ty, x.size)[1]}`; }
     const s = (c.side_cards || []).filter(x => x && x.type)[it.i] || ((this.hub._sideEls || [])[it.i] || {})._cfg || {}, st = s.entity && this.hub._hass && this.hub._hass.states[s.entity];
     return s.name || s.title || (st && st.attributes.friendly_name) || hvTileTypeName(s.type); },
@@ -5876,7 +5876,7 @@ const HUB_HOME_SVG = `<svg viewBox="0 0 100 100" aria-hidden="true"><defs><linea
 const HUB_APP_CATALOG = [
   { key: 'home', name: 'Home', icon: 'hv:home', color_from: '#ffffff', color_to: '#ededf2', kind: 'navigate', navigation_path: 'home' },
   { key: 'security', name: 'Security', icon: 'mdi:shield-home', color_from: '#5b8cff', color_to: '#2b3fd6', kind: 'navigate', navigation_path: 'security' },
-  { key: 'music', name: 'Music', icon: 'mdi:music-note', color_from: '#ff6b81', color_to: '#f5163d', kind: 'now_playing' },
+  { key: 'music', name: 'Media', icon: 'mdi:music-note', color_from: '#ff6b81', color_to: '#f5163d', kind: 'now_playing' },
   { key: 'weather', name: 'Weather', icon: 'mdi:weather-partly-cloudy', color_from: '#5ec8ff', color_to: '#1a73e8', kind: 'weather' },
   { key: 'calendar', name: 'Calendar', icon: 'hv:calendar', color_from: '#ff453a', color_to: '#d70015', glyph_color: '#ffffff', kind: 'calendar' },
   { key: 'reminders', name: 'Reminders', icon: 'hv:reminders', color_from: '#ffffff', color_to: '#e8e8ed', glyph_color: '#ff3b30', kind: 'reminders' },
@@ -5893,6 +5893,9 @@ const hubAppBase = k => { const c = HUB_APP_CATALOG.find(x => x.key === k); if (
 const hvHubAppKey = a => { const k = (a && a.kind) || 'navigate'; if (k === 'now_playing') return 'music'; if (k === 'external') return 'ext:' + (a.custom_app || ''); if (k !== 'navigate') return k;
   const b = String(a.navigation_path || 'home').replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop() || 'home'; return b === 'my-home' ? 'home' : b === 'lights-on' ? 'lights' : b; };
 const HUB_APPS = ['home', 'security', 'music', 'weather'].map(hubAppBase);
+// 1210: Corey renamed the player from "Music" to "Media" in the UI. Saved configs (and profiles) still hold the old default name
+// "Music" on the now_playing app; show it as "Media". A name someone chose is shown as saved. Config, keys and ids are unchanged.
+const hvAppName = a => { const n = (a && a.name) || ''; return a && a.kind === 'now_playing' && (!n || n === 'Music') ? 'Media' : n; };
 const HUB_CSS = `:host{display:block;position:relative;font-family:${FONT};color:#fff;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
 .bg{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;background:var(--hv-wall,radial-gradient(120% 90% at 20% 10%,#4b3a66 0%,#1c1a33 55%,#0d0f1a 100%))}
 :host([contained]) .bg{position:absolute;border-radius:24px;z-index:0}
@@ -6810,7 +6813,7 @@ class HVGamePlayer extends HTMLElement {
     const dial = s => { const c = s / 2, ro = c - 4, ri = c - (s > 120 ? 16 : 11); let t = ''; for (let i = 0; i < 60; i++) { const a = i / 60 * 2 * Math.PI - Math.PI / 2; t += `<line class="tk${i < m.mm ? ' on' : ''}" x1="${(c + ro * Math.cos(a)).toFixed(1)}" y1="${(c + ro * Math.sin(a)).toFixed(1)}" x2="${(c + ri * Math.cos(a)).toFixed(1)}" y2="${(c + ri * Math.sin(a)).toFixed(1)}"/>`; }
       return `<div class="dial" style="width:${s}px;height:${s}px"><svg class="d" viewBox="0 0 ${s} ${s}">${t}</svg><div class="ctr">${hvGpI('pad')}</div></div>`; };
     const big = (fs, ss) => (m.hh ? `${m.hh}<small style="font-size:${ss}px">h</small>` : '') + `${m.mm}<small style="font-size:${ss}px">m</small>`;
-    const sw = st => `<div class="swt"${st ? ` style="${st}"` : ''}><span data-sw="music">${hvGpI('music')}Music</span><span data-sw="game" class="on">${hvGpI('pad')}Game</span></div>`;
+    const sw = st => `<div class="swt"${st ? ` style="${st}"` : ''}><span data-sw="music">${hvGpI('music')}Media</span><span data-sw="game" class="on">${hvGpI('pad')}Game</span></div>`;
     const extra = m.tro ? { ic: 'trophy', t: `Level ${m.tro.level}`, s: m.tro.next != null ? `${m.tro.next}% to level ${m.tro.level + 1}` : '', bar: m.tro.next } : (m.xbox && m.gs ? { ic: 'trophy', t: m.gs, s: 'Gamerscore', bar: null } : null);
     const fact3 = m.tro ? ['Trophy', `Level ${m.tro.level}`] : (m.xbox && m.gs ? ['Gamerscore', m.gs] : null);
     const mus = (w, sz, ph2) => m.mus ? `<div class="mthumb" style="width:${sz}px;height:${sz}px${ph2 ? ';border-radius:11px' : ''}${m.mus.pic ? `;background-image:url('${esc(m.mus.pic)}')` : ''}"></div><div class="t"><b${ph2 ? ' style="font-size:15px"' : ''}>${ph2 ? 'Also playing · ' : ''}${T(m.mus.title)}</b><span class="s"${ph2 ? ' style="font-size:12px"' : ''}>${T(m.mus.sub)}</span></div><button class="mpp" data-mpp aria-label="${m.mus.playing ? 'Pause' : 'Play'}"${ph2 ? ' style="width:38px;height:38px"' : ''}>${hvGpI(m.mus.playing ? 'pause' : 'play', 'f')}</button>` : '';
@@ -8735,7 +8738,7 @@ function hvActBarUI(ctx) { const el = document.createElement('div'); let pick = 
   const tint = (ic, ent) => ic === 'car' ? '#3a3a3c' : ic === 'phone' ? '#0a84ff' : ic === 'tablet' ? (/pixel|android|galaxy|_tab/.test(ent) ? '#34a853' : '#8e8e93') : '#8e8e93';
   const paint = () => { const k = cur(), h = ctx.H(), games = !!hvGame(h), ro = ctx.ro, dis = ro ? ' disabled' : '';
     const sw = (t, on, l, i) => `<button class="sw" role="switch" data-t="${t}"${i != null ? ` data-i="${i}"` : ''} aria-checked="${!!on}" aria-label="${esc(l)}"${dis || (t === 'dev' && !k.charging ? ' disabled' : '')}></button>`;
-    const types = [['music', 'Music'], games ? ['games', 'Games'] : null, ['timers', 'Timers'], ['charging', 'Charging']].filter(Boolean);
+    const types = [['music', 'Media'], games ? ['games', 'Games'] : null, ['timers', 'Timers'], ['charging', 'Charging']].filter(Boolean);
     const devs = k.devices.map((d, i) => { const b = hvBattDev(h, d.entity, d), ic = (b && b.icon) || 'batt', nm = (b && b.name) || d.name || d.entity;
       return `<div class="r dv" data-e="${esc(d.entity)}"><span class="sq" style="background:${tint(ic, d.entity)}">${HV_BATT_IC[ic]}</span><span class="nm">${esc(nm)}</span>${sw('dev', d.on, nm, i)}</div>`; }).join('');
     const have = new Set(k.devices.map(d => hvBattPre(d.entity))), cands = pick ? hvBattCands(h).filter(c => !have.has(hvBattPre(c.entity))) : [];
@@ -8832,7 +8835,7 @@ const HV_SET_ACTS = {
   '@wallpair': { l: 'Wallpaper', h: 'Screensaver (Outer) and Home Screen background (Inner): Customize each. Screensaver style and colours; Photos, a device or Home Assistant photo, gradients and colours behind the apps, background blur, Match Outer wallpaper.', wp: true },
   '@facesched': { l: 'Face Schedule', h: 'Morning, Day, Evening and Night: a face each, starting at a time, sunrise or sunset. Change faces automatically. Nightstand when the room is dark (a light sensor).', fs: true },
   '@profiles': { l: 'Profiles', h: 'Who is using this iPad: Corey, Guest, … Each has its own Home Screen, name, person, ring colour. Switch automatically with Home Assistant presence. Add, rename, delete; Guest hides locks, garage and cameras.', pf: true },
-  '@abar': { l: 'Activity Bar', h: 'Music, Games, Timers and Charging on the Home Screen Activity Bar. Charging Devices: which devices show a charging bar while they charge; Add Device.', ab: true },
+  '@abar': { l: 'Activity Bar', h: 'Media, Games, Timers and Charging on the Home Screen Activity Bar. Charging Devices: which devices show a charging bar while they charge; Add Device.', ab: true },
   '@cooking': { l: 'Cooking', h: 'Recipes (set in YAML: cooking: recipes:), Add to Reminders list, Keep screen on, the Hands busy hint.', ck: true },
   '@appearance': { l: 'Appearance', h: 'Light, Dark, Automatic (Sunset to Sunrise or custom times), Home Screen & apps, Day tiles, Night tiles, Accent, Bold large numbers, Text size, Reduce transparency. Theme.', ap: true },
   '@apprlink': { l: 'Appearance', h: 'Light, Dark or Automatic (the theme) is in Appearance.', i: 'mdi:white-balance-sunny', nav: true },
@@ -10473,14 +10476,14 @@ class HVHubCard extends HTMLElement {
     const d = HVMusicCard.prototype.nowPlayingData.call({ _config: Object.assign({}, NP_TILE_DEFAULTS, a, { entity: ids[0], entities: ids.slice(1) }) });
     const cfg = Object.assign({}, d.content, { height: '100%', popup_style: 'fullscreen', swipe_to_close: false }, this._config.music_layout === 'classic' ? {} : { layout: 'studio' });
     const dayG = () => (this._apMode || hvMode(this._config.theme, this._hass)) === 'day', ref = {};
-    const s0 = this._openSheet({ label: a.name || 'Music', bg: '#121218', day: false, dragOk: (path, y, h) => y < h * 0.45 && !path.some(n => n instanceof Element && (n.tagName === 'BUTTON' || (n.classList && (n.classList.contains('pop') || n.classList.contains('prog') || n.classList.contains('ctl') || n.classList.contains('outs'))))),
+    const s0 = this._openSheet({ label: hvAppName(Object.assign({ kind: 'now_playing' }, a)), bg: '#121218', day: false, dragOk: (path, y, h) => y < h * 0.45 && !path.some(n => n instanceof Element && (n.tagName === 'BUTTON' || (n.classList && (n.classList.contains('pop') || n.classList.contains('prog') || n.classList.contains('ctl') || n.classList.contains('outs'))))),
       build: bd => { bd.style.padding = '0'; bd.style.overflow = 'hidden'; let el = null, both = false, hCur = this._hass;
         const mkEl = () => { if (el) return el; el = document.createElement('homeview-now-playing-card');
           try { el.setConfig(cfg); } catch (e) { el.textContent = String(e); } el.style.cssText = 'display:none;position:absolute;inset:0;height:100%;--hv-safe-top:30px'; el.hass = hCur; bd.appendChild(el); return el; };
         const gp = document.createElement('homeview-game-player'); gp.style.cssText = 'display:none;position:absolute;inset:0'; gp.day = dayG(); bd.appendChild(gp);
         // Music | Game switcher (only while a game and music both play)
         const sw = document.createElement('div'); sw.className = 'hv-npsw'; sw.setAttribute('data-no-sheet-drag', ''); sw.style.cssText = `position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:8;display:none;padding:3px;border-radius:20px;background:rgba(255,255,255,.14);gap:2px;font-family:${FONT}`;
-        sw.innerHTML = ['music', 'game'].map(k => `<span data-sw="${k}" style="display:flex;align-items:center;gap:7px;padding:0 16px;height:34px;border-radius:17px;font-size:15px;font-weight:600;cursor:pointer;color:rgba(235,235,245,.6)">${hvGpI(k === 'music' ? 'music' : 'pad').replace('class="ico"', 'style="width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"')}${k === 'music' ? 'Music' : 'Game'}</span>`).join('');
+        sw.innerHTML = ['music', 'game'].map(k => `<span data-sw="${k}" style="display:flex;align-items:center;gap:7px;padding:0 16px;height:34px;border-radius:17px;font-size:15px;font-weight:600;cursor:pointer;color:rgba(235,235,245,.6)">${hvGpI(k === 'music' ? 'music' : 'pad').replace('class="ico"', 'style="width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"')}${k === 'music' ? 'Media' : 'Game'}</span>`).join('');
         sw.addEventListener('click', e => { const t = e.target.closest('[data-sw]'); if (t) show(t.getAttribute('data-sw')); }); bd.appendChild(sw);
         const paintSw = () => { sw.style.display = both ? 'flex' : 'none'; sw.querySelectorAll('span').forEach(x => { const on = x.getAttribute('data-sw') === view; x.style.background = on ? 'rgba(255,255,255,.92)' : 'transparent'; x.style.color = on ? '#1c1c1e' : 'rgba(235,235,245,.6)'; }); };
         const show = v => { view = v; if (v === 'music') mkEl(); if (el) el.style.display = v === 'music' ? 'block' : 'none'; gp.style.display = v === 'game' ? 'block' : 'none'; paintSw();
@@ -10533,7 +10536,7 @@ class HVHubCard extends HTMLElement {
   _appsHtml(c) { const glyph = a => a.icon === 'hv:home' ? HUB_HOME_SVG : hvHubCalGlyph(a, this._hass); let ms = false;
     const ext = (a, i) => { const e = hvCaOf(c, a.custom_app), nm = e ? String(e.name || 'App') : 'Missing app', g = e ? hvExtGlyph(e) : '<ha-icon icon="mdi:help-rounded"></ha-icon>'; if (/data-ms=/.test(g)) ms = true; // Settings › Custom Apps is the truth
       return `<button class="app" data-app="${i}" aria-label="${esc(nm)}"><span class="ico" style="background:${e ? hvExtBg(e) : 'linear-gradient(180deg,#8e8e93 0%,#636366 100%)'};color:#fff">${g}</span><span class="lb">${esc(nm)}</span></button>`; };
-    const h = c.apps.map((a, i) => a && a.kind === 'external' ? ext(a, i) : `<button class="app" data-app="${i}" aria-label="${esc(a.name || '')}"><span class="ico" style="background:linear-gradient(180deg,${esc(a.color_from || '#8e8e93')} 0%,${esc(a.color_to || a.color_from || '#636366')} 100%);color:${esc(a.glyph_color || '#fff')}">${glyph(a)}</span><span class="lb">${esc(a.name || '')}</span></button>`).join('');
+    const h = c.apps.map((a, i) => a && a.kind === 'external' ? ext(a, i) : `<button class="app" data-app="${i}" aria-label="${esc(hvAppName(a))}"><span class="ico" style="background:linear-gradient(180deg,${esc(a.color_from || '#8e8e93')} 0%,${esc(a.color_to || a.color_from || '#636366')} 100%);color:${esc(a.glyph_color || '#fff')}">${glyph(a)}</span><span class="lb">${esc(hvAppName(a))}</span></button>`).join('');
     if (ms) setTimeout(() => hvExtMs(this.shadowRoot, this), 0); return h; }
   // 1.32.0 Home Screen arrange: a new config applied in place (apps redrawn, side tiles reordered / resized with their elements kept, no rebuild)
   _arrSet(raw) { const old = this._config; this._hvRaw = raw; this._prof = hvProfCur(raw); const nc = Object.assign({}, HVHubCard.defaults, this._prof ? hvProfEff(raw, this._prof) : raw); if (!Array.isArray(nc.apps) || !nc.apps.length) nc.apps = HUB_APPS; this._config = nc;
@@ -11586,7 +11589,7 @@ const CARDS = [
   ['homeview-thermostat-card', HVThermostatCard, 'NotHomeView Thermostat', 'Big set-point with chevrons, mode and current temperature (NotHomeView glass).'],
   ['homeview-grid-card', HVGridCard, 'NotHomeView Page Grid', 'Big NotHomeView tiles in swipeable pages: 3 × 3 in portrait, 3 × 4 in landscape (adjustable), sized to the screen.'],
   ['homeview-page-break', HVPageBreakCard, 'NotHomeView Page Break', 'Inside a NotHomeView Page Grid: the next tile starts a new page.'],
-  ['homeview-tv-card', HVTvCard, 'NotHomeView TV', 'TV tile like the Music tile; tap opens a Now Playing-style TV popup with power, apps, TV switcher and remote.'],
+  ['homeview-tv-card', HVTvCard, 'NotHomeView TV', 'TV tile like the Media tile; tap opens a Now Playing-style TV popup with power, apps, TV switcher and remote.'],
   ['homeview-tv-player-card', HVTvPlayerCard, 'NotHomeView TV Player', 'The TV popup on its own: 16:9 picture, transport, volume, power, apps, TV switcher, D-pad.'],
   ['homeview-calendar-card', HVCalendarCard, 'NotHomeView Calendar', 'Upcoming events from your calendars on NotHomeView glass: date blocks, times, locations, optional weather.'],
   ['homeview-entity-card', HVEntityCard, 'NotHomeView Entity', 'Any entity as a NotHomeView tile: icon, name, state or custom sub-label.'],
@@ -11595,7 +11598,7 @@ const CARDS = [
   ['homeview-garage-card', HVGarageCard, 'NotHomeView Garage', 'Cover / garage door: open or close with optional confirmation, or (chooser) a popup to open door 1, door 2 or both.'],
   ['homeview-group-card', HVGroupCard, 'NotHomeView Group', 'Several entities or a group: "N on", tap toggles all or opens a popup.'],
   ['homeview-scene-card', HVSceneCard, 'NotHomeView Scene', 'Scene or script button with optional confirmation.'],
-  ['homeview-music-card', HVMusicCard, 'NotHomeView Music', 'Media player tile showing what is playing; tap opens your music popup or more-info.'],
+  ['homeview-music-card', HVMusicCard, 'NotHomeView Media', 'Media player tile showing what is playing; tap opens your music popup or more-info.'],
   ['homeview-nav-card', HVNavCard, 'NotHomeView Navigation', 'Navigate to a view, or toggle between two views, keeping URL parameters.'],
   ['homeview-now-playing-card', HVNowPlayingCard, 'NotHomeView Now Playing', 'Apple-style Now Playing panel: blurred artwork, progress, controls, volume and speaker picker. Use as a card or popup.'],
   ['homeview-camera-card', HVCameraCard, 'NotHomeView Camera', 'Live camera tile (glass) with a name/status overlay and optional state buttons; tap for a large or full-screen view.'],
@@ -13244,7 +13247,7 @@ function hvOpenButtonsPage() {
           return tile('ent', e.icon, e.title, sub, on, e.id);
         }).join('');
         const pg = root._pg || 0;
-        const html = `<div class="bgp">${`<div class="bg4">${therm}${clock}${tile('garage', 'garage', 'Garage', g ? (gClosed ? 'Closed' : 'Open') : '', false)}${tile('light', 'floor-lamp', nm(pick.light, 'Lights'), (pick.light && st(pick.light) && (st(pick.light).attributes.friendly_name ? '' : '')) || (lOn ? lBri : 'Off') ? ((st(pick.light)||{}).attributes.brightness != null && lOn ? lBri : (lOn ? 'On' : 'Off')) : (lOn ? 'On' : 'Off'), !!lOn)}${tile('pot', 'ceiling-light', nm(pick.pot, 'Pot Lights'), pOn ? 'On' : 'Off', !!pOn)}${tile('home', 'home', 'Home', '', false)}${tile('music', 'music', 'Music', mOn ? 'On' : 'Off', false)}${tile('morning', 'white-balance-sunny', nm(pick.morning, 'Good Morning'), '', false)}${tile('night', 'weather-night', nm(pick.night, 'Good Night'), '', false)}</div><div class="bg4 more">${more}</div>`}</div><div class="pgd"><i class="${pg === 0 ? 'on' : ''}"></i><i class="${pg === 1 ? 'on' : ''}"></i></div>`;
+        const html = `<div class="bgp">${`<div class="bg4">${therm}${clock}${tile('garage', 'garage', 'Garage', g ? (gClosed ? 'Closed' : 'Open') : '', false)}${tile('light', 'floor-lamp', nm(pick.light, 'Lights'), (pick.light && st(pick.light) && (st(pick.light).attributes.friendly_name ? '' : '')) || (lOn ? lBri : 'Off') ? ((st(pick.light)||{}).attributes.brightness != null && lOn ? lBri : (lOn ? 'On' : 'Off')) : (lOn ? 'On' : 'Off'), !!lOn)}${tile('pot', 'ceiling-light', nm(pick.pot, 'Pot Lights'), pOn ? 'On' : 'Off', !!pOn)}${tile('home', 'home', 'Home', '', false)}${tile('music', 'music', 'Media', mOn ? 'On' : 'Off', false)}${tile('morning', 'white-balance-sunny', nm(pick.morning, 'Good Morning'), '', false)}${tile('night', 'weather-night', nm(pick.night, 'Good Night'), '', false)}</div><div class="bg4 more">${more}</div>`}</div><div class="pgd"><i class="${pg === 0 ? 'on' : ''}"></i><i class="${pg === 1 ? 'on' : ''}"></i></div>`;
         if (root._swiping) return;
         // a finger is down or the pager is still moving: leave it alone (the next tick catches up)
         const busy = (root._touch && Date.now() - root._touch < 4000) || (root._scrollAt && Date.now() - root._scrollAt < 400);
@@ -13575,7 +13578,7 @@ function hvSetupBuild(data, url) {
     ...(has('climate') ? [G({ type: 'custom:homeview-nav-card', name: 'Climate', icon: 'mdi:thermostat', navigation_path: P('climate') })] : [])];
   const app = k => { if (k === 'weather') return weather ? { name: 'Weather', icon: 'mdi:weather-partly-cloudy', color_from: '#5ec8ff', color_to: '#1a73e8', kind: 'weather', weather_entity: weather } : null;
     if (!has(k)) return null; const [name, icon, a, b] = HV_SETUP_APPS[k];
-    return k === 'media' ? { name: 'Music', icon: 'mdi:music-note', color_from: a, color_to: b, kind: 'now_playing', entity: player, entities: players.filter(i => i !== player).slice(0, 5) }
+    return k === 'media' ? { name: 'Media', icon: 'mdi:music-note', color_from: a, color_to: b, kind: 'now_playing', entity: player, entities: players.filter(i => i !== player).slice(0, 5) }
       : { name, icon, color_from: a, color_to: b, kind: 'navigate', navigation_path: k }; };
   const apps = [hubAppBase('home')];
   for (const k of ['security', 'media', 'weather', 'lights', 'climate', 'garage', 'rooms']) { if (apps.length >= 4) break; const a = app(k); if (a) apps.push(a); }
