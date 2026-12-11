@@ -10,19 +10,9 @@ ready‑made example dashboards. Every card has a visual editor and a simple **S
 dashboard with clicks instead of code.
 
 
-![Glass theme on a tablet](docs/images/banner_glass.png)
+![NotHomeView V2 Home Screen](docs/images/v2/activity_bar_charging.png)
 
-![Example Home Screen](docs/images/v1.5/home_screen.png)
-
-*The Home Screen in v1.5: greeting with the Assistant mic, app icons, Photos, Now Playing, a 4 × 6 live camera tile and a two‑wide, two‑row calendar (sample data).*
-
-![Screensaver](docs/images/screensaver_example.png)
-
-*The screensaver: Wallpanel photos with a big clock on top, set up from the Home Screen's screensaver button.*
-
-| Light theme | Second page: camera, people, batteries |
-|---|---|
-| ![Light theme](docs/images/banner_light.png) | ![Camera, people and battery cards](docs/images/banner_page2_camera_people_battery.png) |
+*The V2 Home Screen: greeting, app icons, calendar, thermostat and the Activity Bar (sample data).*
 
 > In the card picker the cards are called **"NotHomeView …"**. In YAML their types are `custom:homeview-*`
 > (for example `custom:homeview-light-card`).
