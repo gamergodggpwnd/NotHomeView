@@ -55,19 +55,46 @@ asks for the screensaver but Wallpanel is missing.
 Tested with Home Assistant 2026.10, card-mod 4.2.1, layout-card 2.4.7, button-card 7.0.1, browser_mod 3.3.0, kiosk-mode 15.0.0
 and Wallpanel 4.67.2.
 
-## What's new in v1.7
+## What's new in V2
 
-New Home Screen apps and Assistant updates since v1.6.1.
-
-> **HACS users:** HACS compares version numbers, and v1.7 counts as *lower* than v1.31.x, so HACS may not show it as an update. To install it, open NotHomeView in HACS → ⋮ → **Redownload** → pick **v1.7**, then reload your browser.
+New additions to your home dashboard, from December 1 to 10, 2026.
 
 ### Added
-* **Calendar app** on the Home Screen: an iPad-style popup with Day, Week, Month and Year views. Day and Week show an event’s address in the description when there is one. Adding an event lets you choose which calendar to save it to; read-only calendars are marked so you can’t add to them.
-* **Add App** in Home Screen edit mode: put back any built-in app with its usual look and popup. For Home and Security you can start from scratch or add all accessories.
+* **Activity Bar** on the Home Screen: shows what's active right now, such as media, a game being played, a running timer (with Pause and +1 min) or a device that is charging. When several are active, they rotate in a carousel.
+* **Settings > Activity Bar**: choose which activities can appear on the Home Screen (Media, Games, Timers and Charging), and which devices show a charging bar while they charge. Games appear only when the PlayStation Network or Xbox integration is installed.
+* **Media | Game switcher** in the Media app, with a Game now-playing screen (game, player, console and time played).
+* **Recently Updated** in Settings > Software Update, below your versions: your last 10 updates, each shown as the old version → the new version.
+* **Custom Home Screen apps**: in Home Screen edit mode, **Add App** → **Custom App** adds an app that opens another app on this device.
+* **Time-of-day screensaver**: the Face Schedule in Settings > Faces changes the screensaver face automatically for morning, day, evening and night, at a fixed time, sunrise or sunset.
 
 ### Changed
-* **Assistant:** short answers stay a popup under the orb. Longer answers (a list, a calendar or weather card, or a longer article) open a full-screen HomePod-style reading page — white by day, dark at night — with the assistant orb at the top center and no glow around the screen edges.
-* Calendar answers on that page show the next 7 days of real events from Home Assistant, instead of a separate day-by-day text list.
+* **Music is now Media**: the player, the Home Screen app and the control tile are called Media. Saved names, keys and card types are unchanged.
+* **Day / light theme** for the Home, Calendar and Settings apps, and a light halo under the Home Screen app labels in the day theme.
+* **Cooking**: recipes show the full ingredients list.
+* **Buttons + clock page**: the glass-button swipe page is replaced by a buttons and clock card page, like the Security app.
+* **Screensaver on inactivity**: the screensaver starts after inactivity on every screen except Cooking, Timer and a full-screen camera.
+* **Redesigned Home app** for your devices (My Home), with status tiles, cameras and scenes.
+* **Smoother Controls swipe**.
+
+### V2 screenshots
+
+All screenshots use sample data.
+
+| Activity Bar: charging | Activity Bar settings |
+|---|---|
+| ![Activity Bar showing a charging device](docs/images/v2/activity_bar_charging.png) | ![Settings > Activity Bar](docs/images/v2/settings_activity_bar.png) |
+
+| Media \| Game switcher | Day / light theme |
+|---|---|
+| ![Media \| Game switcher with the Game now-playing screen](docs/images/v2/media_game_switcher.png) | ![Settings in the day / light theme](docs/images/v2/light_theme_settings.png) |
+
+| Full ingredients list in Cooking | Buttons + clock page |
+|---|---|
+| ![Cooking recipe with the full ingredients list](docs/images/v2/cooking_ingredients.png) | ![Buttons and clock card page](docs/images/v2/buttons_clock_page.png) |
+
+| Recently Updated | Custom Home Screen apps |
+|---|---|
+| ![Settings > Software Update with Recently Updated](docs/images/v2/recently_updated.png) | ![Add App menu with Custom App](docs/images/v2/custom_apps_add_app.png) |
 
 ## Device pages theme (Night / Day / Auto)
 
@@ -92,7 +119,7 @@ The dashboard needs a Home Screen card for the pencil menu to save the theme.
 
 * [Card gallery](#card-gallery)
 * [Requirements](#requirements)
-* [What's new in v1.7](#whats-new-in-v17)
+* [What's new in V2](#whats-new-in-v2)
 * [Device pages theme (Night / Day / Auto)](#device-pages-theme-night--day--auto)
 * [Install (step by step)](#install-step-by-step)
 * [Walkthrough: add and edit cards](#walkthrough-add-and-edit-cards)
@@ -113,7 +140,7 @@ The dashboard needs a Home Screen card for the pencil menu to save the theme.
 | NotHomeView Group | `custom:homeview-group-card` | several lights/switches: "3 on", tap toggles all | 2×3, 2×6, 4×6 |
 | NotHomeView Scene | `custom:homeview-scene-card` | scene / script button with optional confirmation | 2×3, 2×6, 4×6 |
 | NotHomeView Garage | `custom:homeview-garage-card` | garage door / cover: open or close, with confirmation | 2×3, 2×6, 4×6 |
-| NotHomeView Music | `custom:homeview-music-card` | shows what's playing; tap opens the Now Playing popup | 2×3, 2×6, 4×6 |
+| NotHomeView Media | `custom:homeview-music-card` | shows what's playing; tap opens the Now Playing popup | 2×3, 2×6, 4×6 |
 | NotHomeView Now Playing | `custom:homeview-now-playing-card` | Apple‑style player: artwork, progress, controls, volume, speaker picker | 2×3 up to full width (compact under ~260 px) |
 | NotHomeView Navigation | `custom:homeview-nav-card` | go to another view, or switch between two views | 2×3, 2×6, 4×6 |
 | NotHomeView Camera | `custom:homeview-camera-card` | live or snapshot camera tile; tap = large view | 2×3, 2×6, 4×6, **4×3 Tall** |
@@ -345,7 +372,7 @@ their own colour options.
 | `custom:homeview-garage-card` | NotHomeView Garage | cover: tap opens/closes, with optional confirmation; Open / Closed / Opening… |
 | `custom:homeview-group-card` | NotHomeView Group | a list of entities or a group: "3 on" / "All off"; tap toggles all (or any action, e.g. a popup) |
 | `custom:homeview-scene-card` | NotHomeView Scene | scene / script / automation button, optional confirmation; never shows as active |
-| `custom:homeview-music-card` | NotHomeView Music | media player(s): shows what's playing; tap opens the Now Playing popup for its own speakers (or any tap action) |
+| `custom:homeview-music-card` | NotHomeView Media | media player(s): shows what's playing; tap opens the Now Playing popup for its own speakers (or any tap action) |
 | `custom:homeview-nav-card` | NotHomeView Navigation | navigate to a view, or toggle between two views; keeps `?kiosk&wp_enabled=true` |
 | `custom:homeview-now-playing-card` | NotHomeView Now Playing | Apple‑style Now Playing panel: blurred artwork background, big art, title/artist, live progress, prev/play/next, volume and a speaker picker. Use as a card or as popup content |
 | `custom:homeview-camera-card` | NotHomeView Camera | live camera tile (muted stream or snapshot) with name/status and optional glass state buttons; tap = large view (full screen or window, swipe down to close). Sizes 2×3, 2×6, 4×6 and 4×3 Tall |
@@ -510,7 +537,7 @@ save: the HomeView editor reads and updates that copy, so the change sticks. In 
 instead (the cards implement `getGridOptions()` and the older `getLayoutOptions()`). The tile/button choice is now labelled
 *Style (tile or button)*.
 
-### Now Playing card (and the Music popup)
+### Now Playing card (and the Media popup)
 
 `custom:homeview-now-playing-card` is a full "Now Playing" panel modelled on the Apple HomePad screen:
 
@@ -538,9 +565,9 @@ entities: [media_player.kitchen, media_player.patio]   # the speaker pill switch
 # inside a popup: popup_style: window (default) | fullscreen, swipe_to_close: true (default; shows a grabber)
 ```
 
-**As the Music tile's popup:** you don't have to write any popup YAML. A `homeview-music-card` tap builds the browser_mod popup
+**As the Media tile's popup:** you don't have to write any popup YAML. A `homeview-music-card` tap builds the browser_mod popup
 when you tap, from the tile's own **Entity** and **Speakers to switch between** (`entities`). So you edit the speaker list in
-one place, in the Music tile's visual editor.
+one place, in the Media tile's visual editor.
 * **Editor options:** "Open Now Playing popup on tap" (on by default) and a *Now Playing popup* section with the popup's
   toggles (blurred artwork background, start on the playing speaker, progress bar, volume, speaker picker, lyrics/queue/… buttons,
   uppercase title) and **Popup style**: *Full screen* (default) or *Window*.
@@ -548,7 +575,7 @@ one place, in the Music tile's visual editor.
 * **Without browser_mod:** tap falls back to more‑info.
 * **From YAML:** `tap_action: {action: homeview-now-playing}` also opens it.
 
-**Popup style** (`np_popup_style` on the Music tile, since 1.6):
+**Popup style** (`np_popup_style` on the Media tile, since 1.6):
 
 * **Full screen** (default): the popup covers the whole screen edge to edge with the blurred artwork. On top sits the window
   composition (centred artwork, title and artist over the art's bottom‑left, "…", full‑width progress, centred controls),
