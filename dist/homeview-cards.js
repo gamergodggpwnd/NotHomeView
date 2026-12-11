@@ -3962,11 +3962,7 @@ class HVGridCard extends HTMLElement {
     for (const [t, f, o] of this._edgeH) on ? addEventListener(t, f, o) : removeEventListener(t, f, o);
   }
   _drawer() { try { return document.querySelector('home-assistant').shadowRoot.querySelector('home-assistant-main').shadowRoot.querySelector('ha-drawer'); } catch (e) { return null; } }
-  _openSidebar() {
-    if (innerWidth >= 870) return; // wide screens: HA docks the sidebar (a saved preference) - leave that alone
-    const d = this._drawer(); if (d && d.open) return;
-    this.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true, detail: { open: true } }));
-  }
+  _openSidebar() { hvEdgeSidebar(this, this._hass); }
   // Swipe down from the top (option): back to the launch page. The whole page follows the finger; a grab pill shows it's possible.
   _backPath() { const c = this._config || {}; return c.swipe_back_path || `/${ssDash() || 'lovelace'}/main`; }
   _backBind(on) {
@@ -5618,6 +5614,7 @@ const HV_UI_RX = /^(HA-DIALOG|HA-MD-DIALOG|HA-WA-DIALOG|HA-ADAPTIVE-DIALOG|HA-BO
 const HV_ED_RX = /^(HUI-DIALOG-[A-Z-]+|HUI-CARD-PREVIEW|HUI-CARD-ELEMENT-EDITOR|HUI-SECTION-EDITOR|[A-Z-]+-CARD-EDITOR)$/;
 const hvPathHas = (e, rx) => { try { for (const n of (e.composedPath ? e.composedPath() : [])) if (n && n.tagName && rx.test(n.tagName)) return true; } catch (x) {} return false; };
 const hvInUi = e => hvPathHas(e, HV_UI_RX);
+const HV_UI_RX_EDGE = new RegExp(HV_UI_RX.source.replace('|HV-ACTBAR', ''));
 // the card editor dialog is open right now (HA keeps the element around after closing; _params is set only while it is open)
 const hvEdOpen = () => { const ha = document.querySelector('home-assistant'), d = ha && ha.shadowRoot && ha.shadowRoot.querySelector('hui-dialog-edit-card'); return !!(d && d._params); };
 
@@ -6157,7 +6154,7 @@ const HV_G4_CSS = `
 .g4s .ga{position:relative;width:57px;height:57px;flex:none}
 .g4s .gart{display:block;width:100%;height:100%;border-radius:14px;overflow:hidden;background:radial-gradient(circle at 30% 30%,#ffe3a3,#ff8a65 45%,#8e5bd8 100%) center/cover no-repeat}
 .g4s .gart.ck{display:grid;place-items:center;background:rgba(255,149,0,.18);color:#ff9500}.g4s .gart.ev{background:rgba(10,132,255,.16);color:#0a84ff}.g4s .gart.ck svg{width:30px;height:30px}
-.g4s .avt{position:absolute;right:-3px;bottom:-3px;width:18px;height:18px;border:2px solid var(--g4bg);border-radius:50%;box-sizing:border-box;overflow:hidden;background:linear-gradient(150deg,#7fd1ff,#4a66e0 60%,#2a2f8f) center/cover no-repeat}.g4s .avt svg{position:absolute;left:0;top:0;width:100%;height:100%}
+.g4s .avt{position:absolute;right:-3px;bottom:-3px;width:18px;height:18px;border:0;border-radius:50%;box-sizing:border-box;overflow:hidden;background:linear-gradient(150deg,#7fd1ff,#4a66e0 60%,#2a2f8f) center/cover no-repeat}.g4s .avt svg{position:absolute;left:0;top:0;width:100%;height:100%}
 .g4s .tx{flex:1;min-width:0}
 .g4s b{display:block;font-size:17px;line-height:22px;font-weight:600;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .g4s small{display:block;font-size:15px;line-height:20px;font-weight:400;color:var(--g4i2);opacity:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -6168,14 +6165,14 @@ const HV_G4_CSS = `
 .g4s .ct button svg{width:26px;height:26px}.g4s .ct button:active{opacity:.55}
 .g4s .ct button.p1{width:auto;min-width:26px;font-size:17px;line-height:22px;font-weight:700;font-feature-settings:"tnum" 1;letter-spacing:-.02em;white-space:nowrap}
 .g4s.tmr small{color:var(--g4ac);font-weight:600;font-feature-settings:"tnum" 1}
-.g4s .tring{background:rgba(255,255,255,.08);border-radius:14px}
+.g4s .tring{background:transparent;border-radius:50%}
 .g4s .tring .rg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
 .g4s .tring .c{position:absolute;inset:0;display:grid;place-items:center;color:var(--g4ac)}.g4s .tring .c svg{width:46%;height:46%}
-.g4s .bring{background:rgba(255,255,255,.08);border-radius:14px}.g4s .bring .rg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}.g4s .bring .tk{stroke:rgba(255,255,255,.18)}
+.g4s .bring{background:transparent;border-radius:50%}.g4s .bring .rg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}.g4s .bring .tk{stroke:rgba(255,255,255,.18)}
 .g4s .bring .c{position:absolute;inset:0;display:grid;place-items:center;color:inherit}.g4s .bring .c svg{width:50%;height:50%}
-.g4s .bring .bolt{position:absolute;right:-3px;bottom:-3px;width:18px;height:18px;border-radius:50%;background:#34c759;color:#fff;border:2px solid var(--g4bg);box-sizing:border-box;display:grid;place-items:center;z-index:1}.g4s .bring .bolt svg{width:9px;height:9px}
+.g4s .bring .bolt{position:absolute;right:-3px;bottom:-3px;width:18px;height:18px;border-radius:50%;background:#34c759;color:#fff;border:0;box-sizing:border-box;display:grid;place-items:center;z-index:1}.g4s .bring .bolt svg{width:9px;height:9px}
 .g4s .pct{flex:none;font-size:24px;line-height:28px;font-weight:700;font-feature-settings:"tnum" 1;font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:#34c759;padding-left:2px}
-:host([ap=day]) .g4s .bring{background:rgba(118,118,128,.12)}:host([ap=day]) .g4s .bring .tk{stroke:rgba(60,60,67,.14)}
+:host([ap=day]) .g4s .bring{background:transparent}:host([ap=day]) .g4s .bring .tk{stroke:rgba(60,60,67,.14)}
 .g4n.ph{opacity:.55;outline:1px dashed currentColor;outline-offset:-1px}
 .g4pd{position:absolute;left:var(--g4lx);width:var(--g4bw,358px);height:8px;display:flex;justify-content:center;align-items:center;gap:6px;z-index:3;pointer-events:none}.g4pd[hidden]{display:none}
 .g4pd i{display:block;width:6px;height:6px;border-radius:3px;background:rgba(235,235,245,.3);transition:width .2s}.g4pd i.on{width:16px;background:#f5f5f7}.g4pd i.mid{width:10px;background:#f5f5f7;opacity:.7}
@@ -6222,7 +6219,7 @@ const HV_AP_CSS = `
 :host([ap=day]){--hv-bg-on:var(--ap-on-bg);--hv-text-on:var(--ap-on-fg);--hv-icon-on:var(--ap-on-fg)}
 :host([ap=day]) .gr,:host([ap=day]) .lb,:host([ap=day]) .tile > .lb,:host([ap=day]) .g4l{color:#3c3c43;text-shadow:none}:host([ap=day][innerwp]) .app > .lb{text-shadow:0 0 3px rgba(255,255,255,.9),0 0 6px rgba(255,255,255,.6)}@media (max-width:600px),(max-device-width:600px){:host([ap=day][innerwp]) .app > .lb{text-shadow:0 0 1px rgba(255,255,255,.95),0 0 2px rgba(255,255,255,.8),0 0 4px rgba(255,255,255,.5)}} /* 1210b: tight light halo on phones only (James); iPad keeps the 0fcbc4e wide halo */:host([ap=day]) .g1{color:rgba(60,60,67,.85)}:host([ap=day]) .g2{color:#3c3c43}:host([ap=day]) .g4w{color:rgba(60,60,67,.6)}
 :host([ap=day]) .amic{background:#fff;color:#3c3c43;border:0;box-shadow:0 4px 14px rgba(30,30,60,.08);-webkit-backdrop-filter:none;backdrop-filter:none}
-:host([ap=day]) .g4n{background:var(--ap-tile,#fff);color:#3c3c43;--g4bg:var(--ap-tile,#fff);--g4i2:rgba(60,60,67,.6);--g4ac:#3f3399;box-shadow:0 8px 24px rgba(30,30,60,.12),0 1px 2px rgba(0,0,0,.05);-webkit-backdrop-filter:none;backdrop-filter:none}:host([ap=day]) .g4s .tring{background:rgba(118,118,128,.12)}:host([ap=day]) .g4pd i{background:rgba(60,60,67,.3)}:host([ap=day]) .g4pd i.on,:host([ap=day]) .g4pd i.mid{background:#3c3c43}
+:host([ap=day]) .g4n{background:var(--ap-tile,#fff);color:#3c3c43;--g4bg:var(--ap-tile,#fff);--g4i2:rgba(60,60,67,.6);--g4ac:#3f3399;box-shadow:0 8px 24px rgba(30,30,60,.12),0 1px 2px rgba(0,0,0,.05);-webkit-backdrop-filter:none;backdrop-filter:none}:host([ap=day]) .g4s .tring{background:transparent}:host([ap=day]) .g4pd i{background:rgba(60,60,67,.3)}:host([ap=day]) .g4pd i.on,:host([ap=day]) .g4pd i.mid{background:#3c3c43}
 :host([ap=day]) .g4pp{background:rgba(60,60,67,.08)}:host([ap=day]) .g4pp button{background:transparent}:host([ap=day]) .g4pp button::after{background:rgba(60,60,67,.3)}:host([ap=day]) .g4pp button.on::after{background:#3c3c43}
 :host([ap=day]) .pw{background:var(--ap-tile,#fff);box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(30,30,60,.08)}:host([ap=day]) .pw .ph0{color:rgba(60,60,67,.4)}
 :host([ap=day]) .hw[data-ty="calendar"] .hwi{background:var(--ap-tile,#fff);color:#3c3c43;box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(30,30,60,.08)}
@@ -7285,7 +7282,7 @@ function hvAssist(hub, o) {
   const oops = () => host.setAttribute('mood', 'confused'); // Homey looks confused (the orb ignores it) until the next try
   const pipe = c.assistant_pipeline && c.assistant_pipeline !== 'preferred' ? c.assistant_pipeline : null; let convId = null, rec = null, unsub = null, closed = false, player = null, runTok = 0, micS = null, keepCap = false;
   // 1.32.0: the orb (compact) view: status under the orb, the caption (quiet mode / no voice) and closing itself a few seconds after the reply
-  let asked = false, capMode = compact, capWhy = '', capShown = false, dt = null;
+  let asked = false, capMode = compact, capWhy = '', capShown = false, dt = null, typing = false; // typing (2.0.1): the user went to the type bar, no automatic listening until the mic is tapped
   const orbLabel = { listening: 'Listening…', thinking: 'Thinking…', speaking: 'Speaking…' };
   const showCap = (q, a, why, er) => { if (!compact) return; if (q != null) cap.querySelector('.q').textContent = q ? `“${q}”` : ''; cap.querySelector('.a').textContent = a || '';
     cap.querySelector('.why').innerHTML = why ? `<ha-icon icon="${er ? 'mdi:alert-circle-outline' : 'mdi:volume-off'}"></ha-icon>${esc(why)}` : ''; cap.classList.toggle('er', !!er);
@@ -7445,13 +7442,14 @@ function hvAssist(hub, o) {
     catch (e) { failed(String(e && e.message || e)); } };
   // 1.32.0: after the reply (spoken, or shown as text): listen again when the assistant asked something (a question mark, or the
   // agent's continue_conversation), with the same conversation; otherwise finish (the orb closes a few seconds later)
-  const done = () => { if (closed) return; if (c.assistant_continue !== false) { listen(true, true); return; } st('idle'); micOff(); }; // 1.32.0: keep listening after every reply until dismissed
+  const done = () => { if (closed) return; if (c.assistant_continue !== false && !typing) { listen(true, true); return; } st('idle'); micOff(); }; // 1.32.0: keep listening after every reply until dismissed
   // live line while speaking: Home Assistant's pipelines send the words only when speech-to-text is done (no partial text), so the
   // bubble shows that it hears you (level bars, "Hearing you…") and then writes the transcript in word by word
   const liveMsg = () => { const m = add('u live', '<span class="lt">Listening…</span><span class="wave" aria-hidden="true"><i style="--k:.5"></i><i style="--k:1"></i><i style="--k:.7"></i><i style="--k:.9"></i><i style="--k:.4"></i></span>'); return m; };
   const typeIn = (m, text) => { m.classList.remove('live'); if (compact) cap.querySelector('.q').textContent = `“${text}”`; m.innerHTML = text.split(/(\s+)/).map((w, i) => /^\s+$/.test(w) ? w : `<span class="w" style="animation-delay:${Math.min(i * 30, 900)}ms">${esc(w)}</span>`).join(''); keep(); };
   // --- voice: mic -> 16 kHz PCM -> stt stage; the transcript then goes through ask()
   const listen = async (auto, fol) => {
+    if (auto && typing) { stopRec(); micOff(); if (!player) st('idle'); return; } if (!auto) typing = false; // 2.0.1: after typing, only a tap brings the mic back
     if (rec) { rec.finish(); return; } // second tap: done speaking
     if (player) { player.stop(); player = null; } hvSession('auto');
     const pi = await pinfoP; if (closed) return; if (pi && !pi.stt_engine) { if (!auto) note(null, noStt(pi)); else if (compact) expand(); st('idle'); return; } // opened by itself: no error, the dimmed mic explains on a tap
@@ -7544,7 +7542,9 @@ function hvAssist(hub, o) {
     if (p.includes(qp.querySelector('.hcl'))) { hvHistSave([]); log.querySelectorAll('.old').forEach(x => x.remove()); qPaint(); } }); qPaint();
   $('.x').addEventListener('click', close); hvPen($('.x'), hub._penFn(), { gap: 8 }); mic.addEventListener('click', () => { hvSpkUnlock(); listen(); });
   if (orb) { orb.removeAttribute('aria-hidden'); orb.setAttribute('role', 'button'); orb.setAttribute('aria-label', 'Speak'); orb.addEventListener('click', () => { hvSpkUnlock(); listen(); }); }
-  $('form').addEventListener('submit', e => { e.preventDefault(); const t = inp.value.trim(); if (!t) return; hvSpkUnlock(); stopRec(); inp.value = ''; ask(t); });
+  const typeMode = () => { typing = true; if (rec) { stopRec(); if (!player) st('idle'); } micOff(); }; // 2.0.1: the type bar in use = mic off
+  inp.addEventListener('focus', typeMode); inp.addEventListener('input', typeMode); inp.addEventListener('pointerdown', typeMode);
+  $('form').addEventListener('submit', e => { e.preventDefault(); const t = inp.value.trim(); if (!t) return; hvSpkUnlock(); typing = true; stopRec(); micOff(); inp.value = ''; ask(t); });
   addEventListener('keydown', key); st('idle');
   (hub.shadowRoot || document.body).appendChild(host); requestAnimationFrame(() => requestAnimationFrame(() => host.classList.add('in')));
   return { close, listen, ask, host, expand }; }
@@ -7709,7 +7709,16 @@ const HV_REM_CSS = `
 .dn{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;margin:18px 6px 8px;min-height:40px;font-size:15px;font-weight:600;color:var(--blue)}.dn ha-icon{--mdc-icon-size:20px;display:flex}
 .dh{margin:20px 6px 8px;font-size:20px;font-weight:700}.dh.od{color:#ff453a}
 .err{margin:0 0 12px;padding:10px 14px;border-radius:12px;background:rgba(255,69,58,.14);color:#ff453a;font-size:14px}
-@media (max-width:560px){.grid{gap:10px}.tile{min-height:96px;padding:12px 14px}}`;
+@media (max-width:560px){.grid{gap:10px}.tile{min-height:96px;padding:12px 14px}}
+.qa{all:unset;cursor:pointer;flex:none;width:36px;height:36px;border-radius:50%;background:var(--c,var(--blue));color:#fff;display:inline-flex;align-items:center;justify-content:center;margin-left:10px}.qa ha-icon{--mdc-icon-size:22px;display:flex}
+.rq.rm{max-width:none;margin:0;padding:0}
+.rq{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.4)}.rq[hidden]{display:none}
+.rq .pn{width:min(520px,100%);box-sizing:border-box;background:var(--card);color:var(--fg);border-radius:20px 20px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;font:16px ${FONT}}
+.rq .pt{display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:18px}
+.rq .pt button{all:unset;cursor:pointer;color:var(--blue);font-weight:600;font-size:16px;padding:4px 2px}.rq .pt button.ad{font-weight:700}.rq .pt button:disabled{opacity:.4;cursor:default}
+.rq input,.rq select{box-sizing:border-box;width:100%;border:0;border-radius:12px;padding:11px 12px;font:16px ${FONT};color:var(--fg);background:rgba(127,127,140,.16);outline:none;color-scheme:light dark}
+.rq .rw{display:flex;gap:10px}.rq .rw label{flex:1;display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--fg2)}
+`;
 function hvOpenReminders(hub, app) {
   if (!hub || hub._sheetO || !hub._hass) return null;
   const c0 = hub._config || {}, a0 = app || {}, H = () => hub._hass;
@@ -7742,9 +7751,27 @@ function hvOpenReminders(hub, app) {
     const sub = [showList ? `<b style="--lc:${lk.c}">${esc(hvRemName(id))}</b>` : '', dt ? esc(dt) : ''].filter(Boolean).join(' · ');
     return `<div class="it${done ? ' done' : ''}" data-id="${esc(id)}" data-uid="${esc(it.uid || it.summary)}" style="--c:${lk.c}"><button class="ck" role="checkbox" aria-checked="${done}" aria-label="${done ? 'Mark as not done' : 'Complete'}: ${esc(it.summary)}"${canU ? '' : ' disabled'}>${chk}</button>`
       + `<div class="tx"><span class="s">${esc(it.summary)}</span>${sub ? `<small${!done && overdue(it.due) ? ' class="od"' : ''}>${sub}</small>` : ''}</div></div>`; };
+  // 2.0.1 quick add: the + button opens a small panel (text, list, optional date and time); it saves with todo.add_item, the same call as the New Reminder row
+  const canAdd = () => idsOf().filter(id => feat(id) & 1);
+  const qaBtn = () => canAdd().length ? '<button class="qa" data-act="qadd" aria-label="New reminder"><ha-icon icon="mdi:plus"></ha-icon></button>' : '';
+  let qp = null;
+  const qaOpen = () => { const ids = canAdd(); if (!ids.length || !qp) return; const cur = ids.includes(st.view) ? st.view : ids[0];
+    qp.innerHTML = `<div class="pn" role="dialog" aria-label="New reminder"><div class="pt"><button data-q="cancel">Cancel</button><span>New Reminder</span><button class="ad" data-q="add" disabled>Add</button></div>`
+      + `<input class="qt" type="text" enterkeyhint="done" placeholder="Reminder" aria-label="Reminder text">`
+      + (ids.length > 1 ? `<select class="ql" aria-label="List">${ids.map(id => `<option value="${esc(id)}"${id === cur ? ' selected' : ''}>${esc(hvRemName(id))}</option>`).join('')}</select>` : `<input type="hidden" class="ql" value="${esc(cur)}">`)
+      + `<div class="rw"><label>Date (optional)<input class="qd" type="date"></label><label>Time (optional)<input class="qm" type="time"></label></div></div>`;
+    qp.hidden = false; const t = qp.querySelector('.qt'); t.addEventListener('input', () => { qp.querySelector('[data-q=add]').disabled = !t.value.trim(); }); t.focus({ preventScroll: true }); };
+  const qaClose = () => { if (qp) { qp.hidden = true; qp.innerHTML = ''; } };
+  const qaSave = async () => { if (!qp) return; const text = (qp.querySelector('.qt') || {}).value || '', id = (qp.querySelector('.ql') || {}).value, d = (qp.querySelector('.qd') || {}).value || '', tm = (qp.querySelector('.qm') || {}).value || '';
+    const v = String(text).trim(); if (!v || !id) return; const f = feat(id), data = { item: v }, day = d || (tm ? (() => { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0'); })() : '');
+    let lost = false; if (day && tm && (f & 32)) data.due_datetime = day + ' ' + tm + ':00'; else if (day && (f & 16)) { data.due_date = day; lost = !!tm; } else if (day) lost = true;
+    qaClose(); st.busy++;
+    try { await H().callService('todo', 'add_item', data, { entity_id: id }); const L = st.lists.get(id); if (L && L.items) L.items.push({ summary: v, status: 'needs_action', uid: '', due: data.due_datetime || data.due_date });
+      if (lost) hvToast(hvRemName(id) + (data.due_date ? ' keeps a date but no time.' : ' can\'t keep a date; added without one.')); paint(); reload([id], 300); }
+    catch (e) { hvToast('Couldn\'t add the reminder: ' + (e && e.message || e)); } finally { st.busy--; } };
   const homeHtml = () => { const ids = idsOf(), sc = sched(), tiles = [{ id: '__sched', name: 'Scheduled', c: '#ff3b30', i: 'mdi:calendar', n: sc.length }].concat(ids.slice(0, 3).map(id => { const lk = hvRemLook(id, hvRemName(id)); return { id, name: hvRemName(id), c: lk.c, i: lk.i, n: count(id) }; }));
     const rows = ids.slice(3).map(id => { const lk = hvRemLook(id, hvRemName(id)); return { id, name: hvRemName(id), c: lk.c, i: lk.i, n: count(id) }; });
-    return `<div class="hd"><h1>Reminders</h1><span class="tm">${clock()}</span></div>`
+    return `<div class="hd"><h1>Reminders</h1><span class="tm">${clock()}</span>${qaBtn()}</div>`
       + `<div class="grid">${tiles.map(t => `<button class="tile" data-open="${esc(t.id)}" style="--c:${t.c}" aria-label="${esc(t.name)}, ${t.n} open"><span class="sq"><ha-icon icon="${t.i}"></ha-icon></span><span class="nm">${esc(t.name)}</span><span class="ct">${t.n}</span></button>`).join('')}</div>`
       + (rows.length ? `<div class="rows">${rows.map(t => `<button class="row" data-open="${esc(t.id)}" style="--c:${t.c}" aria-label="${esc(t.name)}, ${t.n} open"><span class="sq sm"><ha-icon icon="${t.i}"></ha-icon></span><span class="nm">${esc(t.name)}</span><span class="ct">${t.n}</span><ha-icon class="ch" icon="mdi:chevron-right"></ha-icon></button>`).join('')}</div>` : '')
       + (ids.length ? '' : '<p class="note">No to-do lists in Home Assistant yet.</p>')
@@ -7759,7 +7786,7 @@ function hvOpenReminders(hub, app) {
         + (canA ? `<form class="nw"><span class="pl" aria-hidden="true"><ha-icon icon="mdi:plus"></ha-icon></span><input type="text" enterkeyhint="done" placeholder="New Reminder" aria-label="New reminder"></form>` : '')
         + (!op.length && !canA ? `<div class="emp">${L && !L.items ? 'Loading…' : 'No reminders'}</div>` : '') + '</div>'
         + (dn.length ? `<button class="dn" data-act="done" aria-expanded="${st.done}">${st.done ? 'Hide' : 'Show'} Completed (${dn.length})<ha-icon icon="mdi:chevron-${st.done ? 'up' : 'down'}"></ha-icon></button>` + (st.done ? `<div class="its done">${dn.map(it => itemHtml(it, id)).join('')}</div>` : '') : ''); }
-    return `<div class="lh"><button class="bk" data-act="back" aria-label="Back to lists"><ha-icon icon="mdi:chevron-left"></ha-icon>Lists</button><span class="tm">${clock()}</span></div>`
+    return `<div class="lh"><button class="bk" data-act="back" aria-label="Back to lists"><ha-icon icon="mdi:chevron-left"></ha-icon>Lists</button><span class="tm">${clock()}</span>${qaBtn()}</div>`
       + `<h1 class="lt">${esc(sch ? 'Scheduled' : hvRemName(id))}</h1>` + body; };
   const paint = () => { if (!root || !root.isConnected) return; const inp = root.querySelector('.nw input'), keep = inp && inp === root.getRootNode().activeElement ? inp.value : null;
     const lk = st.view === 'home' ? null : st.view === '__sched' ? { c: '#ff3b30' } : hvRemLook(st.view, hvRemName(st.view)); if (lk) root.style.setProperty('--c', lk.c); else root.style.removeProperty('--c');
@@ -7775,10 +7802,13 @@ function hvOpenReminders(hub, app) {
     catch (e) { hvToast('Couldn\'t add the reminder: ' + (e && e.message || e)); } finally { st.busy--; } };
   const s = hub._openSheet({ label: 'Reminders', day, dayBg: '#f2f2f7', bg: '#000', onClose: () => { clearInterval(tickIv); clearTimeout(rlT); },
     build: bd => { const sty = document.createElement('style'); sty.textContent = HV_REM_CSS; bd.appendChild(sty); root = document.createElement('div'); root.className = 'rm'; bd.appendChild(root);
+      qp = document.createElement('div'); qp.className = 'rq rm'; qp.hidden = true; bd.appendChild(qp);
+      qp.addEventListener('click', e => { if (e.target === qp) { qaClose(); return; } const b = e.target.closest && e.target.closest('[data-q]'); if (!b || b.disabled) return; if (b.dataset.q === 'cancel') qaClose(); else qaSave(); });
+      qp.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches && e.target.matches('.qt')) { e.preventDefault(); qaSave(); } else if (e.key === 'Escape') qaClose(); });
       root.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-open],[data-act],.ck'); if (!t) return;
         if (t.classList.contains('ck')) { const r = t.closest('.it'); if (r && !t.disabled) toggle(r.dataset.id, r.dataset.uid); return; }
         if (t.dataset.open) { go(t.dataset.open); return; } const a = t.dataset.act;
-        if (a === 'back') go('home'); else if (a === 'done') { st.done = !st.done; paint(); } else if (a === 'addlist') { st.note = !st.note; paint(); } });
+        if (a === 'qadd') { qaOpen(); return; } if (a === 'back') go('home'); else if (a === 'done') { st.done = !st.done; paint(); } else if (a === 'addlist') { st.note = !st.note; paint(); } });
       root.addEventListener('submit', e => { e.preventDefault(); const i = e.target.querySelector('input'); const v = i && i.value; if (i) i.value = ''; if (st.view !== 'home' && st.view !== '__sched') addItem(st.view, v); });
       root.addEventListener('focusout', e => { const i = e.target; if (i && i.matches && i.matches('.nw input') && i.value.trim() && st.view !== 'home' && st.view !== '__sched') { const v = i.value; i.value = ''; addItem(st.view, v); } });
       paint(); load(); tickIv = setInterval(() => { root && root.querySelectorAll('.tm').forEach(x => { x.textContent = clock(); }); }, 15000);
@@ -8352,6 +8382,7 @@ ${hvCookCardCss('.ck.dk')}
 .sx .sx-og{display:grid;gap:14px;grid-template-columns:repeat(4,1fr);grid-auto-rows:minmax(220px,1fr);flex:1;min-height:0}
 .sx .sx-og.mini{grid-auto-rows:minmax(0,1fr);grid-template-rows:minmax(0,1fr);flex:none;height:210px}
 .sx .sx-og.mini .sx-ot:nth-child(n+5){display:none}
+.sx .sx-og.sx-ol{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(200px,auto);flex:none} /* 2.0.1: Saved recipes under the suggestions (left column) */
 .sx .sx-ot{display:flex;flex-direction:column;min-height:0;text-align:left;padding:0}
 .sx .sx-ot .im{flex:1;min-height:0;position:relative;width:100%}
 .sx .sx-ot .tx{padding:11px 14px 13px;flex:none;width:100%}
@@ -8467,13 +8498,15 @@ function hvOpenCooking(hub, app, at, opt) {
       return `<div class="sx-grp">${row}</div>${matchesHtml(q)}`; }
     const openedBlock = () => { const a = hvCookOpenedGet().slice(0, HV_COOK_OPENED_SHOW); if (!a.length) return '';
       return `<div class="sx-gh">Recently opened</div><div class="sx-grp">${a.map((x, i) => `<button class="sx-row" data-sx="opened" data-i="${i}"><span class="sq" style="background:#8e8e93">${hvCookIc('flame')}</span><div><b>${esc(x.name)}</b><small>${esc(relTime(x.at || 0))}</small></div></button>`).join('')}</div>`; };
-    if (sx.focus) { const rec = hvCookLsGet(HV_COOK_LS.recent, []).filter(x => x && x.q).slice(0, 3);
+    { const rec = hvCookLsGet(HV_COOK_LS.recent, []).filter(x => x && x.q).slice(0, 3); // 2.0.1: this is the opening layout too (not only while the search field has focus)
       const L = `<div class="sx-gh">Try asking ${esc(ag.name)}</div><div class="sx-grp">${HV_COOK_SUG.map(x => `<button class="sx-row" data-sx="sug" data-q="${esc(x[0])}"><span class="sq" style="background:${x[1]}">${hvCookIc(x[2])}</span><span style="flex:1;min-width:0">${esc(x[0])}</span><span class="val">${hvCookIc('ret')}</span></button>`).join('')}</div>`;
       const Rr = (rec.length ? `<div class="sx-gh">Recent searches</div><div class="sx-grp">${rec.map(x => `<button class="sx-row" data-sx="rec" data-q="${esc(x.q)}"><span class="sq" style="background:#8e8e93">${hvCookIc('search')}</span><div><b>${esc(x.q)}</b><small>${esc(relTime(x.t || 0))}</small></div></button>`).join('')}</div>` : '')
         + openedBlock()
         + `<div class="sx-t sx-note"><i class="sx-orb${ag.builtin ? ' w' : ''}"></i><p><b>How it works</b>Your question goes to your default Assist agent in Home Assistant. Recipes it finds are listed here, and you choose what to save.</p></div>`;
-      h = `<div class="sx-two"><div style="flex:1.25">${L}</div><div>${Rr}</div></div>`;
-      if (n) h += `<div class="sx-sech" style="margin-top:6px"><b>Saved recipes</b><span>${n} recipe${n === 1 ? '' : 's'}</span></div><div class="sx-og mini">${tilesHtml(list)}</div>`; return h; }
+      const web = cfg.recipes.some(r => r.web);
+      const Sv = n ? `<div class="sx-sech" style="margin-top:6px"><b>Saved recipes</b><span>${n} recipe${n === 1 ? '' : 's'}${web ? ` · ${hvCookIc('globe')} = found with search` : ''}</span></div><div class="sx-og sx-ol">${tilesHtml(list)}</div>`
+        : `<div class="sx-emp"><b>No recipes yet</b><span>Ask an Assist agent above and tap Save to keep a recipe here. Recipes can also be set in the Home Screen card's YAML (Settings › Cooking).</span></div>`;
+      h = `<div class="sx-two"><div class="sx-l" style="flex:1.25;min-width:0">${L}${Sv}</div><div class="sx-r">${Rr}</div></div>`; return h; }
     if (!n) { const op = openedBlock(); return (op ? op : '') + `<div class="sx-emp"><b>No recipes yet</b><span>Ask an Assist agent above and tap Save to keep a recipe here. Recipes can also be set in the Home Screen card's YAML (Settings › Cooking).</span></div>`; }
     const web = cfg.recipes.some(r => r.web);
     return `${openedBlock()}<div class="sx-sech"><b>Saved recipes</b><span>${n} recipe${n === 1 ? '' : 's'}${web ? ` · ${hvCookIc('globe')} = found with search` : ''}</span></div><div class="sx-og">${tilesHtml(list)}</div>`; };
@@ -10509,11 +10542,10 @@ class HVHubCard extends HTMLElement {
   // --- edge swipe opens the sidebar drawer (same gesture as the Page Grid)
   _edgeBind(on) {
     if (!this._edgeH) { let st = null;
-      const ts = e => { st = null; if ((this._config || {}).edge_sidebar === false || this._edit || !this.isConnected || e.touches.length !== 1 || hvInUi(e) || hvEdOpen()) return;
+      const ts = e => { st = null; if ((this._config || {}).edge_sidebar === false || this._edit || !this.isConnected || e.touches.length !== 1 || hvPathHas(e, HV_UI_RX_EDGE) || hvEdOpen()) return; // 2.0.1: the Activity Bar at the left edge no longer blocks the edge swipe
         const t = e.touches[0]; if (t.clientX <= 24) st = { x: t.clientX, y: t.clientY, done: false }; };
       const tm = e => { if (!st) return; const t = e.touches[0], dx = t.clientX - st.x, dy = t.clientY - st.y; if (e.cancelable) e.preventDefault();
-        if (!st.done && dx > 36 && Math.abs(dy) < dx) { st.done = true; if (innerWidth < 870) { let d = null; try { d = document.querySelector('home-assistant').shadowRoot.querySelector('home-assistant-main').shadowRoot.querySelector('ha-drawer'); } catch (x) {}
-          if (!(d && d.open)) this.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true, detail: { open: true } })); } }
+        if (!st.done && dx > 36 && Math.abs(dy) < dx) { st.done = true; hvEdgeSidebar(this, this._hass); }
         else if (!st.done && Math.abs(dy) > 60) st = null; };
       const te = () => { st = null; };
       this._edgeH = [['touchstart', ts, { capture: true, passive: true }], ['touchmove', tm, { capture: true, passive: false }], ['touchend', te, true], ['touchcancel', te, true]]; }
@@ -12646,6 +12678,29 @@ svg.hv-ico{width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);disp
   :host([hv-day]) .w.v2 .v2sc .sc b{font-size:17px;font-weight:700;white-space:normal;overflow:visible;text-overflow:clip}
 }`;
 const MH_FS_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/></svg>';
+/* 2.0.1: remember the scroll offsets of an element's scrolling ancestors (across shadow roots) and of scrollers inside its own
+   shadow root, and put them back after a re-render. While the new HTML swaps in, the element keeps its old height so a scroller
+   above it can't clamp to the top. */
+function hvKeepScroll(el) {
+  const saved = [], seen = new Set(), add = n => { if (!n || seen.has(n) || !(n instanceof Element || n === document.scrollingElement)) return; seen.add(n); if (n.scrollTop > 0 || n.scrollLeft > 0) saved.push([n, n.scrollTop, n.scrollLeft]); };
+  try { for (let n = el; n; n = n.parentNode || n.host) { if (n instanceof Element) add(n); if (n === document) break; }
+    add(document.scrollingElement); const R = el.shadowRoot; if (R) R.querySelectorAll('*').forEach(n => { if (n.scrollTop > 0 || n.scrollLeft > 0) saved.push([n, n.scrollTop, n.scrollLeft, 1]); }); } catch (e) {}
+  const h0 = el.offsetHeight, mh = el.style.minHeight; if (h0) el.style.minHeight = h0 + 'px';
+  const put = () => { const R = el.shadowRoot; for (const [n, t, l, inner] of saved) { let x = n;
+      if (inner && R && !n.isConnected) { const tag = n.tagName, cls = String(n.className || ''); x = [...R.querySelectorAll(tag)].find(m => String(m.className || '') === cls) || null; }
+      if (x && (x.scrollTop !== t || x.scrollLeft !== l)) { x.scrollTop = t; x.scrollLeft = l; } } };
+  return () => { put(); requestAnimationFrame(() => { el.style.minHeight = mh; put(); }); };
+}
+/* 2.0.1: a swipe in from the left edge opens Home Assistant's sidebar. Narrow screens: the drawer (when it isn't open). Wide screens
+   (iPad): the edge handler used to stop here after holding the touch, so the gesture did nothing; now, when the sidebar is not shown
+   (HA's "auto" / hidden), it asks HA to show it with the same hass-toggle-menu event HA's own menu button sends. */
+function hvEdgeSidebar(from, hass) {
+  let d = null; try { d = document.querySelector('home-assistant').shadowRoot.querySelector('home-assistant-main').shadowRoot.querySelector('ha-drawer'); } catch (x) {}
+  if (innerWidth < 870) { if (d && d.open) return false; }
+  else { const ds = (hass && hass.dockedSidebar) || ''; if (ds === 'docked') return false; }
+  from.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true, detail: { open: true } })); return true;
+}
+if (typeof window !== 'undefined') window.__hvEdgeSidebar = hvEdgeSidebar;
 class HVMyHomeCard extends HTMLElement {
   constructor() { super(); this.attachShadow({ mode: 'open' }); this._cams = new Map(); }
   static get defaults() { return { layout: 'v2', title: 'My Home', back_label: 'Home Screen', back_path: '', show_back: true, show_clock: true, show_pills: true, show_cameras: true, show_scenes: true, show_unavailable: true, group_members: 'hide', tap_toggles: true, show_menu: true, cameras: [], scenes: [], room_order: [], hidden_areas: [], hidden_entities: [], section_order: [] }; }
@@ -12727,7 +12782,9 @@ class HVMyHomeCard extends HTMLElement {
     if (i.d === 'lock') return { t: f(s.state), on: s.state !== 'locked' };
     return { t: f(s.state), on: ['on', 'cleaning', 'mowing'].includes(s.state) }; }
   // ---- render
-  _render() { const h = this._hass, c = this._config; if (!h || !c || !this.isConnected) return; const inSheet = !!(this._hvFrame || hvSheetLayer(this)); this.toggleAttribute('in-sheet', inSheet); const M = this._model();
+  // 2.0.1: a tap re-renders the tiles; keep every scroller (the sheet, the page, inner lists) where the user left it
+  _render() { const rs = hvKeepScroll(this); try { this._render0(); } finally { rs(); } }
+  _render0() { const h = this._hass, c = this._config; if (!h || !c || !this.isConnected) return; const inSheet = !!(this._hvFrame || hvSheetLayer(this)); this.toggleAttribute('in-sheet', inSheet); const M = this._model();
     const sig = JSON.stringify([M.secs.map(s => [s.key, s.cams, s.scenes && s.scenes.map(x => [x.entity, x.name, x.icon]), s.items && s.items.map(i => [i.id, i.name, i.s.state, i.s.attributes.brightness, i.s.attributes.current_temperature, i.s.attributes.temperature, i.s.attributes.hvac_action, i.s.attributes.media_title])]), M.temps, M.lightsOn, M.gar.map(g => g.s.state), M.media.length, [...M.hidE], this._hiding, this._arr, this._draft && JSON.stringify(this._draft), c.title, c.show_back, c.show_pills, c.show_menu, c.layout, inSheet, c.layout === 'v2' && [new Date().getMinutes(), M.secs.filter(s => s.cams).flatMap(s => s.cams).map(id => (h.states[id] || {}).state)]]);
     if (sig === this._sig) return; this._sig = sig; this._M = M; this.toggleAttribute('hv-arr', !!this._arr);
     const R = this.shadowRoot; let w = R.querySelector('.w');
@@ -13059,6 +13116,21 @@ function hvIconHtml(icon) {
    opens this sheet instead of the old glass-button dashboard page. One page, Light/Dark
    follows the dashboard theme. Button taps go through hass.callService. */
 const HV_BTNS_CSS = `
+.bt.sz-2x1{grid-column:span 2}.bt.sz-2x2{grid-column:span 2;grid-row:span 2}.bg4{grid-auto-flow:row dense;grid-auto-rows:1fr}
+.bp.edm .bt[data-slot]:not([data-slot=fixed]){animation:hvbw .3s ease-in-out infinite alternate}.bp.edm .bt.sel{outline:3px solid #0a84ff;outline-offset:2px;animation:none}
+.bp.edm .bt.add{opacity:.6;border:2px dashed rgba(127,127,140,.5);background:transparent}
+@keyframes hvbw{from{transform:rotate(-.8deg)}to{transform:rotate(.8deg)}}
+.bed-bar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:14px;padding:8px 8px 8px 18px;border-radius:999px;background:rgba(40,40,46,.78);color:#fff;font:600 15px ${FONT};backdrop-filter:blur(20px) saturate(1.6);-webkit-backdrop-filter:blur(20px) saturate(1.6)}.bed-bar[hidden]{display:none}
+.bdn{all:unset;cursor:pointer;padding:8px 16px;border-radius:999px;background:#0a84ff;color:#fff;font-weight:700;font-size:15px}
+.bed{position:absolute;right:14px;top:58px;bottom:72px;width:min(380px,calc(100% - 28px));z-index:31;display:flex;flex-direction:column;border-radius:24px;overflow:hidden;color:#fff;font:15px ${FONT};background:rgba(30,30,36,.82);backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6);box-shadow:0 18px 50px rgba(0,0,0,.35)}.bed[hidden]{display:none}
+.bed .hd{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 10px;font-size:19px}
+.bed .szs{display:flex;gap:6px;margin:0 16px 10px;padding:3px;border-radius:12px;background:rgba(255,255,255,.1)}.bed .szs button{all:unset;cursor:pointer;flex:1;text-align:center;padding:8px 0;border-radius:9px;font-weight:600}.bed .szs button.on{background:rgba(255,255,255,.9);color:#1c1c1e}
+.bed .q{margin:0 16px 8px;border:0;border-radius:12px;padding:10px 12px;font:inherit;color:#fff;background:rgba(255,255,255,.12);outline:none}
+.bed .ls{flex:1;min-height:0;overflow-y:auto;padding:0 8px}
+.bed .it{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border-radius:12px}.bed .it.on{background:rgba(10,132,255,.35)}.bed .it ha-icon,.bed .it svg{width:22px;height:22px;--mdc-icon-size:22px;flex:none;margin:0;color:#fff}
+.bed .it .nm{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bed .it .id{font-size:11px;opacity:.55;max-width:40%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bed .emp{padding:14px;opacity:.6}.bed .rst{all:unset;cursor:pointer;text-align:center;padding:12px;color:#ff453a;font-weight:600}
+@media (max-aspect-ratio: 4/5){.bed{left:10px;right:10px;width:auto;top:auto;height:62%;bottom:70px}}
 svg.hv-ico{width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);display:block;fill:currentColor;flex:none}
 .bp{position:absolute;inset:0;touch-action:pan-y;overscroll-behavior:contain;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;background:#ededf0;color:#3c3c43;font-family:${FONT};--tile:#fff;--ink:#3c3c43;--ink2:rgba(60,60,67,.62);--act-bg:#cdc6ef;--act-fg:#3f3399;--btn:#f0f0f4}
 .bp.dk{background:#000;--tile:#1c1c1e;--ink:#f5f5f7;--ink2:rgba(235,235,245,.62);--act-bg:#4a4290;--act-fg:#fff;--btn:#2c2c2e;color:#f5f5f7}
@@ -13186,6 +13258,25 @@ function hvBtnsMore(hass, pick) {
   }
   return out;
 }
+/* 2.0.1: Controls page edit mode. Hold a tile ~0.5 s: the tiles wiggle; tap one to pick its entity and size (1×1, 2×1, 2×2);
+   Done leaves. Saved per dashboard in this browser (localStorage, like the Glass page's own overrides). Slots: climate, garage,
+   light, pot, music (media), morning, night, m0…m7 (page 2). The clock and Home tiles are fixed. */
+const HV_BTNS_SLOTS = { climate: ['Thermostat', ['climate']], garage: ['Garage'], light: ['Lights'], pot: ['Pot Lights'], music: ['Media', ['media_player']], morning: ['Good Morning'], night: ['Good Night'] };
+const HV_BTNS_DOMS = ['light', 'switch', 'fan', 'cover', 'lock', 'climate', 'scene', 'script', 'input_boolean', 'media_player', 'button', 'input_button'];
+const hvBtnsCfg = {
+  key() { return `hvBtnsCfg:${ssDash() || 'lovelace'}`; },
+  get() { const o = mhLs.get(this.key()); return o && typeof o === 'object' && o.t && typeof o.t === 'object' ? o : { t: {} }; },
+  slot(k) { return this.get().t[k] || {}; },
+  set(k, patch) { const o = this.get(), cur = Object.assign({}, o.t[k] || {}, patch || {}); for (const x of Object.keys(cur)) if (cur[x] == null || cur[x] === '') delete cur[x];
+    if (Object.keys(cur).length) o.t[k] = cur; else delete o.t[k]; mhLs.set(this.key(), Object.keys(o.t).length ? o : null); }
+};
+const HV_BTNS_PMAP = { climate: 'climate', garage: 'garage', light: 'light', pot: 'pot', music: 'media', morning: 'morning', night: 'night' };
+function hvBtnsPickCfg(hass) { const p = hvBtnsPick(hass), t = hvBtnsCfg.get().t, S = (hass && hass.states) || {};
+  for (const [k, f] of Object.entries(HV_BTNS_PMAP)) if (t[k] && t[k].id && S[t[k].id]) p[f] = t[k].id; return p; }
+function hvBtnsEntIcon(id, s) { const d = (id || '').split('.')[0], a = (s && s.attributes) || {}, dc = a.device_class || '';
+  if (a.icon && String(a.icon).indexOf('mdi:') === 0) return String(a.icon).slice(4);
+  return { light: 'floor-lamp', switch: 'light-switch', fan: 'fan', lock: 'lock', climate: 'thermostat', scene: 'palette', script: 'palette', media_player: 'music', button: 'gesture-tap-button', input_button: 'gesture-tap-button' }[d]
+    || (d === 'cover' ? ((dc === 'garage' || dc === 'gate' || /garage/i.test(id)) ? 'garage' : 'window-closed') : 'toggle-switch'); }
 function hvOpenButtonsPage() {
   if (window.__hvButtonsOpen && document.querySelector('homeview-sheet .bp, homeview-sheet')) {
     const ex = document.querySelector('homeview-sheet');
@@ -13214,7 +13305,7 @@ function hvOpenButtonsPage() {
         const dayNow = themeOf() === 'day';
         root.classList.toggle('dk', !dayNow);
         if (sheet && sheet.host) { sheet.host.toggleAttribute('hv-day', dayNow); const sh = sheet.host.shadowRoot && sheet.host.shadowRoot.querySelector('.sh'); if (sh) sh.style.setProperty('--sbg', dayNow ? '#ededf0' : '#000'); }
-        const h = hassOf(), S = (h && h.states) || {}, pick = hvBtnsPick(h), now = new Date();
+        const h = hassOf(), S = (h && h.states) || {}, pick = hvBtnsPickCfg(h), now = new Date(), T = hvBtnsCfg.get().t, ed = !!root._edit;
         const st = id => S[id], nm = (id, fb) => ((st(id) || {}).attributes || {}).friendly_name || fb;
         const cl = st(pick.climate), tgt = cl && (cl.attributes.temperature != null) ? Math.round(Number(cl.attributes.temperature)) : 19;
         const cur = cl && cl.attributes.current_temperature != null ? Number(cl.attributes.current_temperature) : tgt;
@@ -13234,20 +13325,25 @@ function hvOpenButtonsPage() {
         const dateL = now.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
         const dateS = now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
         const therm = phone
-          ? `<div class="bt big" data-k="climate"><div class="th-l"><div class="th-top">${heat ? `<span class="pill">${ico('fire')}Heating</span>` : '<span></span>'}</div><div class="mid"><div class="th-num">${esc(String(tgt))}<sup>°</sup></div></div><div class="nm"><b>${esc(nm(pick.climate, 'Thermostat'))}</b><span class="s">${esc(subL)}</span></div></div><div class="th-r"><span></span><div class="rb2"><button data-k="up" aria-label="Warmer">${ico('chevron-up')}</button><button data-k="down" aria-label="Cooler">${ico('chevron-down')}</button></div></div></div>`
-          : `<div class="bt big" data-k="climate"><div class="th-top">${heat ? `<span class="pill">${ico('fire')}Heating</span>` : '<span></span>'}<span class="n">${cl && cl.attributes.current_temperature != null ? 'Now ' + cur + '°' : ''}</span></div><div class="th-num">${esc(String(tgt))}<sup>°</sup></div><div class="th-bot"><div><b>${esc(nm(pick.climate, 'Thermostat'))}</b><span class="s">${esc(cl && cl.attributes.hvac_action ? String(cl.attributes.hvac_action).replace(/^./, c => c.toUpperCase()) : (cl ? cl.state : ''))}</span></div><div class="rb2"><button data-k="down" aria-label="Cooler">${ico('chevron-down')}</button><button data-k="up" aria-label="Warmer">${ico('chevron-up')}</button></div></div></div>`;
+          ? `<div class="bt big${ed && root._sel === 'climate' ? ' sel' : ''}" data-k="climate" data-slot="climate"><div class="th-l"><div class="th-top">${heat ? `<span class="pill">${ico('fire')}Heating</span>` : '<span></span>'}</div><div class="mid"><div class="th-num">${esc(String(tgt))}<sup>°</sup></div></div><div class="nm"><b>${esc(nm(pick.climate, 'Thermostat'))}</b><span class="s">${esc(subL)}</span></div></div><div class="th-r"><span></span><div class="rb2"><button data-k="up" aria-label="Warmer">${ico('chevron-up')}</button><button data-k="down" aria-label="Cooler">${ico('chevron-down')}</button></div></div></div>`
+          : `<div class="bt big${ed && root._sel === 'climate' ? ' sel' : ''}" data-k="climate" data-slot="climate"><div class="th-top">${heat ? `<span class="pill">${ico('fire')}Heating</span>` : '<span></span>'}<span class="n">${cl && cl.attributes.current_temperature != null ? 'Now ' + cur + '°' : ''}</span></div><div class="th-num">${esc(String(tgt))}<sup>°</sup></div><div class="th-bot"><div><b>${esc(nm(pick.climate, 'Thermostat'))}</b><span class="s">${esc(cl && cl.attributes.hvac_action ? String(cl.attributes.hvac_action).replace(/^./, c => c.toUpperCase()) : (cl ? cl.state : ''))}</span></div><div class="rb2"><button data-k="down" aria-label="Cooler">${ico('chevron-down')}</button><button data-k="up" aria-label="Warmer">${ico('chevron-up')}</button></div></div></div>`;
         const clock = `<div class="bt clk-wrap">${hvBtnsClockSvg(!dayNow, now)}<span class="s">${esc(phone ? dateS : dateL)}</span></div>`;
-        const tile = (k, icon, title, sub, on, id) => `<button class="bt${on ? ' act' : ''}" data-k="${k}"${id ? ` data-id="${esc(id)}"` : ''}>${ico(icon)}<b>${esc(title)}</b>${sub ? `<span class="s">${esc(sub)}</span>` : ''}</button>`;
-        const more = hvBtnsMore(h, pick).map(e => {
+        const szc = sl => { const z = (T[sl] || {}).size; return (z === '2x1' || z === '2x2' ? ' sz-' + z : '') + (ed && root._sel === sl ? ' sel' : ''); };
+        const tile = (k, icon, title, sub, on, id, sl) => { const ov = k !== 'ent' && (T[sl || k] || {}).id, os = ov && S[ov]; // a tile set in edit mode shows its own entity's name and icon
+          if (os) { icon = hvBtnsEntIcon(ov, os); title = (os.attributes || {}).friendly_name || ov; if (k === 'garage' || k === 'music') { const d = ov.split('.')[0]; sub = d === 'cover' ? sub : (os.state === 'on' ? 'On' : os.state === 'off' ? 'Off' : ''); on = os.state === 'on' || os.state === 'playing'; } }
+          return tile0(k, icon, title, sub, on, id, sl); };
+        const tile0 = (k, icon, title, sub, on, id, sl) => `<button class="bt${on ? ' act' : ''}${szc(sl || k)}" data-k="${k}" data-slot="${sl || k}"${id ? ` data-id="${esc(id)}"` : ''}>${ico(icon)}<b>${esc(title)}</b>${sub ? `<span class="s">${esc(sub)}</span>` : ''}</button>`;
+        const more = hvBtnsMore(h, pick).concat(Array(8).fill(null)).slice(0, 8).map((e0, mi) => { const ov = (T['m' + mi] || {}).id, e = ov && S[ov] ? { id: ov, icon: hvBtnsEntIcon(ov, S[ov]), title: (S[ov].attributes || {}).friendly_name || ov, domain: ov.split('.')[0] } : e0;
+          if (!e) return ed ? `<button class="bt add${szc('m' + mi)}" data-k="ent" data-slot="m${mi}">${ico('plus')}<b>Add</b></button>` : '';
           const es = st(e.id), on = !!(es && (es.state === 'on' || es.state === 'open' || es.state === 'unlocked' || es.state === 'playing' || es.state === 'paused'));
           let sub = es ? String(es.state || '') : '';
           if (es && e.domain === 'light' && es.state === 'on' && es.attributes && es.attributes.brightness != null) sub = Math.round(es.attributes.brightness / 2.55) + '%';
           else if (es && (e.domain === 'scene' || e.domain === 'script')) sub = '';
           else if (sub) sub = sub.charAt(0).toUpperCase() + sub.slice(1);
-          return tile('ent', e.icon, e.title, sub, on, e.id);
+          return tile('ent', e.icon, e.title, sub, on, e.id, 'm' + mi);
         }).join('');
         const pg = root._pg || 0;
-        const html = `<div class="bgp">${`<div class="bg4">${therm}${clock}${tile('garage', 'garage', 'Garage', g ? (gClosed ? 'Closed' : 'Open') : '', false)}${tile('light', 'floor-lamp', nm(pick.light, 'Lights'), (pick.light && st(pick.light) && (st(pick.light).attributes.friendly_name ? '' : '')) || (lOn ? lBri : 'Off') ? ((st(pick.light)||{}).attributes.brightness != null && lOn ? lBri : (lOn ? 'On' : 'Off')) : (lOn ? 'On' : 'Off'), !!lOn)}${tile('pot', 'ceiling-light', nm(pick.pot, 'Pot Lights'), pOn ? 'On' : 'Off', !!pOn)}${tile('home', 'home', 'Home', '', false)}${tile('music', 'music', 'Media', mOn ? 'On' : 'Off', false)}${tile('morning', 'white-balance-sunny', nm(pick.morning, 'Good Morning'), '', false)}${tile('night', 'weather-night', nm(pick.night, 'Good Night'), '', false)}</div><div class="bg4 more">${more}</div>`}</div><div class="pgd"><i class="${pg === 0 ? 'on' : ''}"></i><i class="${pg === 1 ? 'on' : ''}"></i></div>`;
+        const html = `<div class="bgp">${`<div class="bg4">${therm}${clock}${tile('garage', 'garage', 'Garage', g ? (gClosed ? 'Closed' : 'Open') : '', false)}${tile('light', 'floor-lamp', nm(pick.light, 'Lights'), (pick.light && st(pick.light) && (st(pick.light).attributes.friendly_name ? '' : '')) || (lOn ? lBri : 'Off') ? ((st(pick.light)||{}).attributes.brightness != null && lOn ? lBri : (lOn ? 'On' : 'Off')) : (lOn ? 'On' : 'Off'), !!lOn)}${tile('pot', 'ceiling-light', nm(pick.pot, 'Pot Lights'), pOn ? 'On' : 'Off', !!pOn)}${tile('home', 'home', 'Home', '', false, '', 'fixed')}${tile('music', 'music', 'Media', mOn ? 'On' : 'Off', false)}${tile('morning', 'white-balance-sunny', nm(pick.morning, 'Good Morning'), '', false)}${tile('night', 'weather-night', nm(pick.night, 'Good Night'), '', false)}</div><div class="bg4 more">${more}</div>`}</div><div class="pgd"><i class="${pg === 0 ? 'on' : ''}"></i><i class="${pg === 1 ? 'on' : ''}"></i></div>`;
         if (root._swiping) return;
         // a finger is down or the pager is still moving: leave it alone (the next tick catches up)
         const busy = (root._touch && Date.now() - root._touch < 4000) || (root._scrollAt && Date.now() - root._scrollAt < 400);
@@ -13273,8 +13369,9 @@ function hvOpenButtonsPage() {
         if (root && root._didSwipe) { root._didSwipe = false; return; }
         const dot = e.target.closest && e.target.closest('.pgd i');
         if (dot) { const all = [...root.querySelectorAll('.pgd i')]; go(Math.max(0, all.indexOf(dot)), true); return; }
+        if (root._edit) { e.stopPropagation(); if (root._held) { root._held = false; return; } const tt = e.target.closest && e.target.closest('[data-slot]'), sl = tt && tt.getAttribute('data-slot'); if (sl && sl !== 'fixed') edSel(sl); return; }
         const t = e.target.closest && e.target.closest('[data-k]'); if (!t) return;
-        const k = t.getAttribute('data-k'), h = hassOf(), pick = hvBtnsPick(h);
+        const k = t.getAttribute('data-k'), h = hassOf(), pick = hvBtnsPickCfg(h);
         if (k === 'ent') { const id = t.getAttribute('data-id'); if (id) toggle(id); return; }
         if (k === 'up' || k === 'down') {
           e.stopPropagation();
@@ -13302,6 +13399,34 @@ function hvOpenButtonsPage() {
         b.scrollLeft = n * b.clientWidth;
         syncDots(n);
       };
+      // ---- 2.0.1 edit mode (hold a tile) ----
+      const edBar = document.createElement('div'); edBar.className = 'bed-bar'; edBar.hidden = true; edBar.innerHTML = '<span>Tap a tile to change it</span><button class="bdn" data-ed="done">Done</button>'; bd.appendChild(edBar);
+      const edP = document.createElement('div'); edP.className = 'bed'; edP.hidden = true; bd.appendChild(edP);
+      const edEnter = () => { if (!root || root._edit) return; root._edit = true; root._sel = null; root.classList.add('edm'); edBar.hidden = false; root._touch = 0; paint(); };
+      const edExit = () => { if (!root) return; root._edit = false; root._sel = null; root.classList.remove('edm'); edBar.hidden = true; edP.hidden = true; edP.innerHTML = ''; root._touch = 0; paint(); };
+      const edList = (sl, q) => { const h = hassOf(), S = (h && h.states) || {}, doms = (HV_BTNS_SLOTS[sl] || [])[1] || HV_BTNS_DOMS, cur = hvBtnsCfg.slot(sl).id || '', qq = String(q || '').toLowerCase();
+        return Object.keys(S).filter(id => doms.includes(id.split('.')[0]) && (!qq || (id + ' ' + ((S[id].attributes || {}).friendly_name || '')).toLowerCase().includes(qq)))
+          .sort((a, b) => String((S[a].attributes || {}).friendly_name || a).localeCompare(String((S[b].attributes || {}).friendly_name || b))).slice(0, 80)
+          .map(id => `<button class="it${id === cur ? ' on' : ''}" data-ed="ent" data-id="${esc(id)}">${ico(hvBtnsEntIcon(id, S[id]))}<span class="nm">${esc((S[id].attributes || {}).friendly_name || id)}</span><span class="id">${esc(id)}</span></button>`).join('') || '<div class="emp">No matching entities</div>'; };
+      const edSel = sl => { root._sel = sl; root._touch = 0; paint(); const c = hvBtnsCfg.slot(sl), big = sl === 'climate', nm0 = (HV_BTNS_SLOTS[sl] || [sl.startsWith('m') ? 'Tile ' + (Number(sl.slice(1)) + 1) : sl])[0];
+        edP.innerHTML = `<div class="hd"><b>${esc(nm0)}</b><button class="bdn" data-ed="close">Done</button></div>`
+          + (big ? '' : `<div class="szs" role="group" aria-label="Tile size">${['1x1', '2x1', '2x2'].map(z => `<button data-ed="size" data-z="${z}" class="${(c.size || '1x1') === z ? 'on' : ''}">${z.replace('x', '×')}</button>`).join('')}</div>`)
+          + `<input class="q" type="search" placeholder="Search entities" aria-label="Search entities"><div class="ls">${edList(sl, '')}</div>`
+          + `<button class="rst" data-ed="reset">Reset to automatic</button>`;
+        edP.hidden = false; const q = edP.querySelector('.q'); q.addEventListener('input', () => { edP.querySelector('.ls').innerHTML = edList(root._sel, q.value); }); };
+      edBar.addEventListener('click', e => { if (e.target.closest('[data-ed=done]')) edExit(); });
+      edP.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-ed]'); if (!b || !root._sel) return; const sl = root._sel, a = b.dataset.ed;
+        if (a === 'close') { edP.hidden = true; root._sel = null; paint(); return; }
+        if (a === 'size') hvBtnsCfg.set(sl, { size: b.dataset.z === '1x1' ? null : b.dataset.z });
+        else if (a === 'ent') hvBtnsCfg.set(sl, { id: b.dataset.id });
+        else if (a === 'reset') hvBtnsCfg.set(sl, { id: null, size: null });
+        const qv = (edP.querySelector('.q') || {}).value || ''; edSel(sl); const q = edP.querySelector('.q'); if (q && qv) { q.value = qv; edP.querySelector('.ls').innerHTML = edList(sl, qv); } });
+      let hold = null; const holdOff = () => { if (hold) { clearTimeout(hold.t); hold = null; } };
+      root.addEventListener('pointerdown', e => { if (root._edit || (e.button != null && e.button > 0)) return; const t = e.target.closest && e.target.closest('.bt[data-slot]'); if (!t) return;
+        holdOff(); hold = { x: e.clientX, y: e.clientY, t: setTimeout(() => { hold = null; root._held = true; setTimeout(() => { if (root) root._held = false; }, 700); edEnter(); }, 500) }; }, true);
+      root.addEventListener('pointermove', e => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) holdOff(); }, true);
+      root.addEventListener('pointerup', holdOff, true); root.addEventListener('pointercancel', holdOff, true);
+      root.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('.bt')) e.preventDefault(); });
       paint(); iv = setInterval(paint, 1000);
       let sw = null;
       const onStart = (x, y) => { sw = { x, y, t: Date.now(), pg: curPg() }; if (root) root._swiping = true; };
@@ -13358,7 +13483,7 @@ function hvOpenButtonsPage() {
       return {};
     }
   });
-  window.__hvButtonsSheet = sheet;
+  window.__hvButtonsSheet = sheet; window.__hvBtnsCfg = hvBtnsCfg;
   return sheet;
 }
 if (typeof window !== 'undefined') window.hvOpenButtonsPage = hvOpenButtonsPage;
