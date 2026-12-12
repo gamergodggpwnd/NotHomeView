@@ -1,6 +1,11 @@
 # NotHomeView
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=gamergodggpwnd&repository=NotHomeView&category=plugin)
+[![Create NotHomeView dashboard](https://img.shields.io/badge/Create%20NotHomeView%20dashboard-18bcf2?logo=homeassistant&logoColor=white)](https://my.home-assistant.io/redirect/lovelace_dashboards/)
+
+**Settings > Dashboards > Add dashboard** > tap the **NotHomeView** card.
+
+Or use the **Create NotHomeView dashboard** button in the Home Screen card editor or in Settings > General. It also pops up once for admins.
+
 
 Apple‑HomePad‑style frosted‑glass cards for Home Assistant (V2): Home Screen, thermostat, lights, scenes, Media / Now Playing,
 TV, calendar, camera, battery, people, garage chooser, screensaver settings, edit button and more, each with a visual editor.
@@ -9,3 +14,5 @@ themes with a label halo, a time‑of‑day screensaver, custom Home Screen apps
 
 Requires **Wallpanel**, **card-mod** and **browser_mod**; optional: kiosk-mode, button-card, layout-card, auto-entities. The matching **HomeView Glass / Light** themes (card‑mod), the style helper and example
 dashboards are in the repository (`themes/`, `button_card_templates/`, `examples/`); see the README for setup.
+
+**v2.0.1 and v2.0.2:** Settings > Dashboards > Add dashboard > **NotHomeView** creates a NotHomeView dashboard. v2.0.1 also fixes Home scroll, Controls editing, the Activity Bar circle, Reminders, Cooking, the Assist mic and the sidebar swipe. v2.0.2 reloads an open dashboard once after a HACS update.

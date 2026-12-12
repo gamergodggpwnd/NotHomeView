@@ -1,6 +1,11 @@
 # NotHomeView
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=gamergodggpwnd&repository=NotHomeView&category=plugin)
+[![Create NotHomeView dashboard](https://img.shields.io/badge/Create%20NotHomeView%20dashboard-18bcf2?logo=homeassistant&logoColor=white)](https://my.home-assistant.io/redirect/lovelace_dashboards/)
+
+**Settings > Dashboards > Add dashboard** > tap the **NotHomeView** card.
+
+Or use the **Create NotHomeView dashboard** button in the Home Screen card editor or in Settings > General. It also pops up once for admins.
+
 
 **Apple‑HomePad‑style frosted‑glass dashboards for Home Assistant – no YAML needed.**
 
@@ -48,7 +53,7 @@ and Wallpanel 4.67.2.
 
 ## What's new in V2
 
-New additions to your home dashboard, from December 1 to 10, 2026.
+New additions to your home dashboard, from December 1 to 11, 2026.
 
 ### Added
 * **Activity Bar** on the Home Screen: shows what's active right now, such as media, a game being played, a running timer (with Pause and +1 min) or a device that is charging. When several are active, they rotate in a carousel.
@@ -66,6 +71,11 @@ New additions to your home dashboard, from December 1 to 10, 2026.
 * **Screensaver on inactivity**: the screensaver starts after inactivity on every screen except Cooking, Timer and a full-screen camera.
 * **Redesigned Home app** for your devices (My Home), with status tiles, cameras and scenes.
 * **Smoother Controls swipe**.
+
+### v2.0.1 and v2.0.2
+* **New dashboard (v2.0.1):** Settings > Dashboards > Add dashboard > **NotHomeView** creates a dashboard from the NotHomeView V2 template. It is read-only until the pencil menu > **Take control**. **Create NotHomeView dashboard** in the Home Screen card editor or Settings makes an editable one.
+* **Fixes (v2.0.1):** Home app taps keep the scroll position; hold a Controls tile to edit its entity and size; Activity Bar charging and timer icons are a circle only; Reminders has a + button with an optional date and time; Cooking opens on its suggestions; the Assist mic stays off while typing; a left-edge swipe opens the sidebar.
+* **Updates (v2.0.2):** after a HACS update, an open dashboard reloads itself once. Settings > General > Software Update shows the installed version. Dashboards pinned to a fixed build don't auto-reload.
 
 ### V2 screenshots
 
