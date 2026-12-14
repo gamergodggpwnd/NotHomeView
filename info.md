@@ -16,3 +16,5 @@ Requires **Wallpanel**, **card-mod** and **browser_mod**; optional: kiosk-mode, 
 dashboards are in the repository (`themes/`, `button_card_templates/`, `examples/`); see the README for setup.
 
 **v2.0.1 and v2.0.2:** Settings > Dashboards > Add dashboard > **NotHomeView** creates a NotHomeView dashboard. v2.0.1 also fixes Home scroll, Controls editing, the Activity Bar circle, Reminders, Cooking, the Assist mic and the sidebar swipe. v2.0.2 reloads an open dashboard once after a HACS update.
+
+**v2.0.3:** Settings > Apps & Integrations > **Media Devices** lists every Home Assistant media player, each with a toggle to show or hide it in the Media player's **Speakers** list. All are on by default.

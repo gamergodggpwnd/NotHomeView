@@ -77,6 +77,9 @@ New additions to your home dashboard, from December 1 to 11, 2026.
 * **Fixes (v2.0.1):** Home app taps keep the scroll position; hold a Controls tile to edit its entity and size; Activity Bar charging and timer icons are a circle only; Reminders has a + button with an optional date and time; Cooking opens on its suggestions; the Assist mic stays off while typing; a left-edge swipe opens the sidebar.
 * **Updates (v2.0.2):** after a HACS update, an open dashboard reloads itself once. Settings > General > Software Update shows the installed version. Dashboards pinned to a fixed build don't auto-reload.
 
+### v2.0.3
+* **Media Devices (v2.0.3):** new Settings > Apps & Integrations > **Media Devices** page lists every Home Assistant media player, each with a toggle to show or hide it in the Media player's **Speakers** list. All are on by default.
+
 ### V2 screenshots
 
 All screenshots use sample data.
