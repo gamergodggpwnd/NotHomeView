@@ -1576,6 +1576,14 @@ const NP_STUDIO_CSS = `
  :host ha-card.studio .st .sr{left:auto;top:auto;width:calc(var(--u) * 620)}
  :host ha-card.studio .st .qs{display:none}
 }`;
+// Media Devices (Corey, Dec 14): Settings > Apps & Integrations > Media Devices lists every media_player.* with a toggle.
+// The hidden ones are kept in the Home Screen card's `media_hidden` list (saved like other Settings options). Default: none hidden.
+function hvMediaHidden() { let c = null;
+  for (const h of HV_HUBS) if (h.isConnected && (h._hvRaw || h._config)) { c = h._hvRaw || h._config; break; }
+  if (!c) { try { const ha = document.querySelector('home-assistant'), pn = ha && ha.shadowRoot && ha.shadowRoot.querySelector('home-assistant-main'); const r = hvFindRoot(pn || document.body); c = r && r.lovelace && r.lovelace.config && hvHubCfgOf(r.lovelace.config); } catch (e) {} }
+  return c && Array.isArray(c.media_hidden) ? c.media_hidden.filter(x => typeof x === 'string') : []; }
+function hvMediaAll(h) { const S = (h && h.states) || {}, nm = id => String((S[id] && S[id].attributes && S[id].attributes.friendly_name) || id);
+  return Object.keys(S).filter(k => k.startsWith('media_player.')).sort((a, b) => nm(a).localeCompare(nm(b), undefined, { sensitivity: 'base' }) || a.localeCompare(b)); }
 class HVNowPlayingCard extends HTMLElement {
   constructor() { super(); this.attachShadow({ mode: 'open' }); }
   static get defaults() { return { auto_select: true, art_background: true, show_progress: true, show_volume: true, show_output: true, show_extra: true, uppercase_title: true, popup_style: 'window', swipe_to_close: true }; }
@@ -1650,7 +1658,11 @@ class HVNowPlayingCard extends HTMLElement {
     }, 230);
   }
   disconnectedCallback() { clearInterval(this._iv); this._iv = null; }
-  get _ids() { const c = this._config || {}; return [c.entity].concat(c.entities || []).map(e => typeof e === 'string' ? e : e && e.entity).filter((e, i, a) => e && a.indexOf(e) === i); }
+  get _ids() { const c = this._config || {}, base = [c.entity].concat(c.entities || []).map(e => typeof e === 'string' ? e : e && e.entity).filter((e, i, a) => e && a.indexOf(e) === i);
+    const hid = new Set(hvMediaHidden()), keep = base.filter(id => !hid.has(id));
+    if (this.hasAttribute('tv')) return keep; // TV player keeps its own TVs list
+    // Media player: every media_player in Home Assistant that is switched on in Settings > Media Devices (the card's own list first)
+    return keep.concat(hvMediaAll(this._hass).filter(id => !hid.has(id) && !base.includes(id))); }
   _player() {
     const h = this._hass, ids = this._ids, st = id => h.states[id];
     if (this._sel && st(this._sel)) return st(this._sel);
@@ -1751,7 +1763,7 @@ class HVNowPlayingCard extends HTMLElement {
   _render() {
     if (!this._config || !this._hass || !this.isConnected && this._built) return;
     const h = this._hass, ids = this._ids;
-    const sig = JSON.stringify(ids.map(e => { const s = h.states[e]; return s ? [s.state, s.last_updated, s.attributes] : 0; })) + '|' + this._sel + '|' + JSON.stringify(this._config);
+    const sig = JSON.stringify(ids.map(e => { const s = h.states[e]; return s ? [s.state, s.last_updated, s.attributes] : 0; })) + '|' + this._sel + '|' + JSON.stringify(this._config) + '|' + hvMediaHidden().join(',');
     if (this._built && sig === this._sig) return; this._sig = sig;
     if (!this._built) this._build();
     const c = this._config, p = this._player(), a = p ? p.attributes : {};
@@ -9334,6 +9346,7 @@ function hvOpenSettings(hub, app, from, goTo) {
     const groups = intGroups().filter(g => !q || (g.name + ' ' + g.domain).toLowerCase().includes(q));
     let h = '';
     if (!q || 'custom apps'.includes(q)) h += `<div class="grp"><button class="r act nav appi" data-act="customapps" aria-label="Custom Apps"><span class="sq" style="--c:#5e5ce6"><ha-icon icon="mdi:apps-box"></ha-icon></span><span class="tx"><span class="l">Custom Apps</span><small>Buttons that open other apps on this device</small></span><ha-icon class="ch" icon="mdi:chevron-right"></ha-icon></button></div>`;
+    if (!q || 'media devices speakers'.includes(q)) h += `<div class="grp"><button class="r act nav appi" data-act="mediadev" aria-label="Media Devices"><span class="sq" style="--c:#ff375f"><ha-icon icon="mdi:speaker-multiple"></ha-icon></span><span class="tx"><span class="l">Media Devices</span><small>Choose which media devices show in the Media player</small></span><ha-icon class="ch" icon="mdi:chevron-right"></ha-icon></button></div>`;
     if (nhv.length) { h += '<div class="gh">NotHomeView</div><div class="grp">';
       for (const a of nhv) { const ic = a.icon && String(a.icon).startsWith('hv:') ? 'mdi:apps' : (a.icon || 'mdi:apps');
         h += `<button class="r act nav appi" data-act="appnhv" data-id="${esc(a.key)}" aria-label="${esc(a.name)}"><span class="sq" style="--c:${esc(a.color || '#8e8e93')}"><ha-icon icon="${ic}"></ha-icon></span><span class="tx"><span class="l">${esc(a.name)}</span><small>NotHomeView</small></span><ha-icon class="ch" icon="mdi:chevron-right"></ha-icon></button>`; }
@@ -9556,7 +9569,12 @@ function hvOpenSettings(hub, app, from, goTo) {
   const wpSub = () => { const t = wpT(st.sub); return `<div class="ph"><button class="bk" data-act="wpback" aria-label="Back to Wallpaper"><ha-icon icon="mdi:chevron-left"></ha-icon>Wallpaper</button><span class="nt">${esc(t)}</span></div><h1 class="sbt">${esc(t)}</h1><div data-wpsub="${esc(st.sub)}"></div>`; };
   const caSub = () => { const e = st.sub.startsWith('ca:') ? hvCaOf(st.cfg, st.sub.slice(3)) : null, t = e ? (e.name || 'App') : st.sub === 'ca-new' ? 'New Custom App' : 'Custom App';
     return `<div class="ph"><button class="bk" data-act="caback" aria-label="Back to Custom Apps"><ha-icon icon="mdi:chevron-left"></ha-icon>Custom Apps</button><span class="nt">${esc(t)}</span></div><h1 class="sbt">${esc(t)}</h1><div data-casub></div>`; };
-  const subHtml = () => st.sub === 'customapps' ? customAppsSub() : st.sub === 'ca-new' || (st.sub && st.sub.startsWith('ca:')) ? caSub() : st.sub && st.sub.startsWith('wp-') ? wpSub() : st.sub === 'about' ? aboutHtml() : st.sub === 'update' ? updHtml() : st.sub && st.sub.startsWith('upd:') ? updDetail(st.sub.slice(4)) : st.sub && st.sub.startsWith('nhv:') ? appNhvHtml(st.sub.slice(4)) : st.sub && st.sub.startsWith('int:') ? appIntHtml(st.sub.slice(4)) : st.sub && st.sub.startsWith('dev:') ? appDevHtml((st.sub.slice(4).split(':')[0] || ''), st.sub.slice(4).split(':').slice(1).join(':')) : '';
+  const mediaDevHtml = () => { const h0 = H(), S = h0.states || {}, hid = new Set(Array.isArray(data().media_hidden) ? data().media_hidden : []), ids = hvMediaAll(h0), dis = ro() ? ' disabled' : '';
+    let h = `<div class="ph"><button class="bk" data-act="appsback" aria-label="Back to Apps & Integrations"><ha-icon icon="mdi:chevron-left"></ha-icon>Apps & Integrations</button><span class="nt">Media Devices</span></div><h1 class="sbt">Media Devices</h1>`;
+    h += `<div class="gh">Show in the Media player</div><div class="grp">${ids.length ? ids.map(id => { const s = S[id], nm = (s.attributes && s.attributes.friendly_name) || id, on = !hid.has(id);
+      return `<div class="r" data-md="${esc(id)}"><span class="tx"><span class="l">${esc(nm)}</span><small>${esc(fmtState(h0, s))}</small></span><button class="sw" role="switch" data-act="mdsw" data-mdsw="${esc(id)}" aria-checked="${on}" aria-label="${esc(nm)}"${dis}></button></div>`; }).join('') : '<div class="empty">No media devices in Home Assistant.</div>'}</div>`;
+    return h + `<div class="gf">Every media device in Home Assistant is listed. Switch one off to hide it from the Media player's Speakers list. All are on by default.</div>`; };
+  const subHtml = () => st.sub === 'mediadev' ? mediaDevHtml() : st.sub === 'customapps' ? customAppsSub() : st.sub === 'ca-new' || (st.sub && st.sub.startsWith('ca:')) ? caSub() : st.sub && st.sub.startsWith('wp-') ? wpSub() : st.sub === 'about' ? aboutHtml() : st.sub === 'update' ? updHtml() : st.sub && st.sub.startsWith('upd:') ? updDetail(st.sub.slice(4)) : st.sub && st.sub.startsWith('nhv:') ? appNhvHtml(st.sub.slice(4)) : st.sub && st.sub.startsWith('int:') ? appIntHtml(st.sub.slice(4)) : st.sub && st.sub.startsWith('dev:') ? appDevHtml((st.sub.slice(4).split(':')[0] || ''), st.sub.slice(4).split(':').slice(1).join(':')) : '';
   const subGo = v => { st.sub = v; st.ucf = null; paintPane(); st.usig = subSig(); if (pane) pane.scrollTop = 0; const bd = root && root.parentNode; if (bd && !st.wide) bd.scrollTop = 0; };
   const uCheck = async () => { if (!admin || st.uchk) return; const ids = Object.keys(H().states || {}).filter(k => k.startsWith('update.')); st.uchk = true; if (st.sub === 'update') paintPane();
     try { if (ids.length) await H().callService('homeassistant', 'update_entity', { entity_id: ids }); } catch (e) { flash('Couldn\'t check: ' + ((e && (e.message || e.code)) || e), true); }
@@ -9573,6 +9591,9 @@ function hvOpenSettings(hub, app, from, goTo) {
     if (a === 'caback') { subGo(st.page === 'apps' ? 'customapps' : null); return true; }
     if (a === 'appsback') { if (st.sub && String(st.sub).startsWith('dev:')) { const dom = String(st.sub).slice(4).split(':')[0]; subGo(dom ? 'int:' + dom : null); } else subGo(null); return true; }
     if (a === 'customapps') { subGo('customapps'); return true; }
+    if (a === 'mediadev') { subGo('mediadev'); return true; }
+    if (t.hasAttribute && t.hasAttribute('data-mdsw')) { if (ro()) return true; const id = t.getAttribute('data-mdsw'), cur = Array.isArray(data().media_hidden) ? data().media_hidden.filter(x => typeof x === 'string') : [];
+      const next = cur.includes(id) ? cur.filter(x => x !== id) : cur.concat([id]); save('media_hidden', next.length ? next : undefined, true); return true; }
     if (a === 'appnhv') { subGo('nhv:' + t.dataset.id); return true; }
     if (a === 'appint') { subGo('int:' + t.dataset.id); appsLoad(); return true; }
     if (a === 'appdev') { subGo('dev:' + t.dataset.dom + ':' + t.dataset.id); return true; }
