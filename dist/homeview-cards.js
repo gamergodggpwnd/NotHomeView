@@ -1581,7 +1581,8 @@ const NP_STUDIO_CSS = `
 function hvMediaHidden() { let c = null;
   for (const h of HV_HUBS) if (h.isConnected && (h._hvRaw || h._config)) { c = h._hvRaw || h._config; break; }
   if (!c) { try { const ha = document.querySelector('home-assistant'), pn = ha && ha.shadowRoot && ha.shadowRoot.querySelector('home-assistant-main'); const r = hvFindRoot(pn || document.body); c = r && r.lovelace && r.lovelace.config && hvHubCfgOf(r.lovelace.config); } catch (e) {} }
-  return c && Array.isArray(c.media_hidden) ? c.media_hidden.filter(x => typeof x === 'string') : []; }
+  if (!c) return []; const p = hvProfCur(c), src = p && !hvProfMain(c, p) && Array.isArray(p.media_hidden) ? p.media_hidden : c.media_hidden; // a profile's own list, else the global one
+  return Array.isArray(src) ? src.filter(x => typeof x === 'string') : []; }
 function hvMediaAll(h) { const S = (h && h.states) || {}, nm = id => String((S[id] && S[id].attributes && S[id].attributes.friendly_name) || id);
   return Object.keys(S).filter(k => k.startsWith('media_player.')).sort((a, b) => nm(a).localeCompare(nm(b), undefined, { sensitivity: 'base' }) || a.localeCompare(b)); }
 class HVNowPlayingCard extends HTMLElement {
@@ -8965,7 +8966,7 @@ button.r{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items
 .tst{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:min(520px,90%);padding:11px 18px;border-radius:22px;background:rgba(44,44,46,.96);color:#fff;font-size:15px;line-height:1.3;box-shadow:0 10px 30px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .2s;z-index:3}
 .tst.on{opacity:1}.grp.bare{background:none;overflow:visible;margin-bottom:28px}.grp.bare > .r{padding:0}.tst.err{background:#ff453a}`;
 const hvSetNorm = (k, v) => { // the value written for an option: undefined = remove the key (empty, or the default), as in the card editor
-  if (v === undefined || v === null || v === '' || (typeof v === 'number' && isNaN(v)) || (Array.isArray(v) && !v.length && k !== 'apps')) return undefined;
+  if (v === undefined || v === null || v === '' || (typeof v === 'number' && isNaN(v)) || (Array.isArray(v) && !v.length && k !== 'apps' && k !== 'media_hidden')) return undefined;
   if (k !== 'apps' && HVHubCard.defaults[k] === v) return undefined; if (k === 'calendar_show_weather' && v === true) return undefined;
   if (k === 'custom_apps' && Array.isArray(v)) return v.filter(x => x && x.id).map(x => { const o = {}; for (const [a, b] of Object.entries(x)) if (b !== undefined && b !== null && b !== '' && !(b && typeof b === 'object' && !Object.keys(b).length)) o[a] = b; return o; });
   if (k === 'apps' && Array.isArray(v)) return v.map(x => { const o = {}; for (const [a, b] of Object.entries(x || {})) if (b !== undefined && b !== '' && !(Array.isArray(b) && !b.length)) o[a] = b; return o; });
@@ -9593,7 +9594,8 @@ function hvOpenSettings(hub, app, from, goTo) {
     if (a === 'customapps') { subGo('customapps'); return true; }
     if (a === 'mediadev') { subGo('mediadev'); return true; }
     if (t.hasAttribute && t.hasAttribute('data-mdsw')) { if (ro()) return true; const id = t.getAttribute('data-mdsw'), cur = Array.isArray(data().media_hidden) ? data().media_hidden.filter(x => typeof x === 'string') : [];
-      const next = cur.includes(id) ? cur.filter(x => x !== id) : cur.concat([id]); save('media_hidden', next.length ? next : undefined, true); return true; }
+      const next = cur.includes(id) ? cur.filter(x => x !== id) : cur.concat([id]), pc = hvProfCur(st.cfg || {}), pm = !pc || hvProfMain(st.cfg, pc);
+      save('media_hidden', next.length ? next : (pm ? undefined : []), true); return true; } // a profile keeps an empty list of its own (= all shown) instead of falling back to the global one
     if (a === 'appnhv') { subGo('nhv:' + t.dataset.id); return true; }
     if (a === 'appint') { subGo('int:' + t.dataset.id); appsLoad(); return true; }
     if (a === 'appdev') { subGo('dev:' + t.dataset.dom + ':' + t.dataset.id); return true; }
@@ -10184,14 +10186,23 @@ const hvBgLevel = c => { c = c || {}; const l = Number(c.bg_blur_level); if (c.b
    it is arranged). guest: true hides locks, garage and cameras (apps, tiles, My Home) and turns off Home Screen arrange.
    No profiles = exactly as before. */
 const HV_PROF_ID_KEYS = ['name', 'person', 'ring_color', 'avatar'];
-const HV_PROF_LAY_KEYS = ['apps', 'home_cards', 'home_layout', 'home_places', 'side_cards', 'side_tiles', 'side_sizes', 'show_homie', 'show_calendar', 'photo_size', 'calendar_size', 'calendar_entities'];
+const HV_PROF_LAY_KEYS = ['media_hidden', 'apps', 'home_cards', 'home_layout', 'home_places', 'side_cards', 'side_tiles', 'side_sizes', 'show_homie', 'show_calendar', 'photo_size', 'calendar_size', 'calendar_entities'];
 const HV_PROF_RINGS = ['#a99df2', '#ff9db0', '#c7c7cc', '#64d2ff', '#7ed98a', '#ffc46b', '#ff8a80', '#d29bff'];
 const HV_PROF_LS = 'nothomeview-profile', HV_PROF_AUTO_LS = 'nothomeview-profile-auto';
 const hvProfIdOf = (p, i) => String((p && (p.id || p.name)) || 'profile-' + (i + 1)).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'profile-' + (i + 1);
 const hvProfList = c => (Array.isArray(c && c.profiles) ? c.profiles : []).map((p, i) => p && typeof p === 'object' ? Object.assign({}, p, { id: hvProfIdOf(p, i), _i: i }) : null).filter(Boolean);
 const hvProfLs = (k, v) => { const key = k + ':' + (ssDash() || 'lovelace'); try { if (v === undefined) return localStorage.getItem(key); if (v === null) localStorage.removeItem(key); else localStorage.setItem(key, String(v)); } catch (e) {} return null; };
-// the profile this device shows: its own choice, else active_profile, else the first
-const hvProfCur = c => { const L = hvProfList(c); if (!L.length) return null; const want = hvProfLs(HV_PROF_LS) || (c.active_profile != null ? hvProfIdOf({ id: c.active_profile }, 0) : ''); return L.find(p => p.id === want) || L[0]; };
+// Profiles by device (Corey, Dec 14): profile_devices on the Home Screen card = { <device id>: { profile, name } }, saved with the other
+// profile settings so every device sees the map. Device id: a stable id kept in this browser / Companion app's localStorage.
+const HV_DEV_LS = 'nothomeview-device-id';
+let hvProfSess = null; // a manual switch on a linked device lasts until the dashboard is opened again (page load)
+const hvDevId = () => { try { let v = localStorage.getItem(HV_DEV_LS); if (!v) { v = 'dev-' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10)); localStorage.setItem(HV_DEV_LS, v); } return v; } catch (e) { return ''; } };
+const hvDevName = () => { const ua = navigator.userAgent || ''; return /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'This iPad' : /iPhone/.test(ua) ? 'This iPhone' : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'This Android phone' : 'This Android tablet') : 'This computer'; };
+const hvProfDevMap = c => c && c.profile_devices && typeof c.profile_devices === 'object' && !Array.isArray(c.profile_devices) ? c.profile_devices : {};
+const hvProfDevLink = c => { const e = hvProfDevMap(c)[hvDevId()], id = e && typeof e === 'object' ? e.profile : e; return id && hvProfList(c).some(p => p.id === id) ? String(id) : ''; };
+// the profile this device shows: a manual switch this session (linked device), else this device's linked profile, else its own choice, else active_profile, else the first
+const hvProfCur = c => { const L = hvProfList(c); if (!L.length) return null; const link = hvProfDevLink(c);
+  const want = (link && hvProfSess && L.some(p => p.id === hvProfSess) ? hvProfSess : '') || link || hvProfLs(HV_PROF_LS) || (c.active_profile != null ? hvProfIdOf({ id: c.active_profile }, 0) : ''); return L.find(p => p.id === want) || L[0]; };
 const hvProfMain = (c, p) => !p || p._i === hvProfList(c)[0]._i;
 const hvProfAutoOn = c => { const v = hvProfLs(HV_PROF_AUTO_LS); return v != null ? v === '1' : !!(c && c.profile_auto === true); };
 // the options to draw (and to arrange / edit in Settings) with: the card's own, the profile's name / person / ring / picture and, for any
@@ -10275,7 +10286,7 @@ function hvProfPop(hub) { const sr = hub.shadowRoot, av = sr.querySelector('.av'
   const key = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
   d.addEventListener('click', close); addEventListener('keydown', key, true);
   p.addEventListener('click', e => { const b = e.target.closest('[data-id],[data-a]'); if (!b) return;
-    if (b.dataset.id) { close(); hvProfLs(HV_PROF_LS, b.dataset.id); if (hvProfAutoOn(c)) hvProfLs(HV_PROF_AUTO_LS, '0'); hvProfRefresh(); return; } // a manual pick turns Switch automatically off on this device
+    if (b.dataset.id) { close(); hvProfSess = b.dataset.id; hvProfLs(HV_PROF_LS, b.dataset.id); if (hvProfAutoOn(c)) hvProfLs(HV_PROF_AUTO_LS, '0'); hvProfRefresh(); return; } // a manual pick turns Switch automatically off on this device
     if (b.dataset.a === 'auto') { const sw = p.querySelector('.sw'), on = sw.getAttribute('aria-checked') !== 'true'; sw.setAttribute('aria-checked', String(on)); hvProfLs(HV_PROF_AUTO_LS, on ? '1' : '0'); hub._profPres = undefined; if (on) hub._profAuto(); return; }
     if (b.dataset.a === 'manage') { close(); hvOpenSettings(hub, null, null, { page: 'profiles' }); } });
   sr.appendChild(d); sr.appendChild(p);
@@ -10306,6 +10317,7 @@ function hvProfilesUI(ctx) { const el = document.createElement('div'), clone = o
     const persons = Object.keys(S).filter(k => k.startsWith('person.')).sort();
     if (!L.length) { el.innerHTML = `<div class="g"><div class="r" style="min-height:64px"><span class="tx"><b>Profiles are off</b><small>Everyone sees the same Home Screen.</small></span></div><button class="bt" data-a="setup"${dis}>Set Up Profiles</button></div>
 <div class="ft">Makes a profile from this Home Screen and a Guest profile. Each profile then gets its own Home Screen, greeting name, ring colour and picture. Guest hides locks, garage and cameras.</div>`; return; }
+    const link = hvProfDevLink(c);
     const rows = L.map((p, i) => { const lk = hvProfLook(hass, c, p, i), on = cur && cur.id === p.id;
       return `<div class="r pr${on ? ' on' : ''}" data-use="${esc(p.id)}" role="button" tabindex="0" aria-pressed="${!!on}">${hvProfAvHtml(lk, p.guest, 44)}<span class="tx"><b>${esc(lk.name)}</b><small>${esc(lk.sub)}</small></span>${on ? '<ha-icon class="ck" icon="mdi:check"></ha-icon>' : ''}</div>`; }).join('');
     const ed = L.map((p, i) => { const lk = hvProfLook(hass, c, p, i);
@@ -10316,14 +10328,16 @@ function hvProfilesUI(ctx) { const el = document.createElement('div'), clone = o
 <div class="r"><span class="l">Guest</span><small style="flex:1;font-size:13px;color:var(--t2,rgba(60,60,67,.6))">No locks, garage or cameras</small><button class="sw" role="switch" data-f="guest" aria-checked="${!!p.guest}" aria-label="Guest"${dis}></button></div>
 <button class="bt del" data-del="${i}"${dis}${i === 0 && L.length > 1 ? ' disabled title="The first profile is this Home Screen card\'s own; delete the others first"' : ''}>${i === 0 && L.length === 1 ? 'Turn Off Profiles' : 'Delete Profile'}</button></div>`; }).join('');
     el.innerHTML = `<div class="h">Who's using this iPad?</div><div class="g">${rows}<div class="r"><span class="tx">Switch automatically<small>Uses Home Assistant presence: the profile whose person is home. Stays put when that's unclear.</small></span><button class="sw" data-a="auto" role="switch" aria-checked="${hvProfAutoOn(c)}" aria-label="Switch automatically"></button></div></div>
-<div class="ft">Tap a profile to use it on this iPad. Each iPad keeps its own choice. Arrange a profile's Home Screen while it's on (long-press the Home Screen).</div>${ed}
+<div class="ft">Tap a profile to use it on this iPad. Each iPad keeps its own choice. Arrange a profile's Home Screen while it's on (long-press the Home Screen).</div>
+<div class="h">This device · ${esc(hvDevName())}</div><div class="g"><label class="r"><span class="tx"><span class="l">Use this device's profile</span><small>Loads by itself whenever the dashboard opens on this device</small></span><select data-devlink aria-label="Use this device's profile"${dis}><option value="">Not linked</option>${L.map((p, i) => `<option value="${esc(p.id)}"${link === p.id ? ' selected' : ''}>${esc(hvProfLook(hass, c, p, i).name)}</option>`).join('')}</select></label></div>
+<div class="ft">${link ? 'Switching profiles by hand on this device lasts until the dashboard is opened again; then the linked profile comes back.' : 'Not linked: this device keeps the profile last picked on it, as before.'}</div>${ed}
 <div class="g"><button class="bt" data-a="add"${dis}>Add Profile</button></div>`; };
   const write = fn => { if (ctx.ro) return; const c = clone(ctx.cfg() || {}); const L = Array.isArray(c.profiles) ? c.profiles : (c.profiles = []); fn(L, c); ctx.save('profiles', L.length ? L : null); };
   const fresh = (L, c, name, guest) => { const ids = new Set(hvProfList({ profiles: L }).map(p => p.id)); let id = hvProfIdOf({ name }, L.length), n = 2; while (ids.has(id)) id = hvProfIdOf({ name }, 0) + '-' + n++;
     const p = { id, name, ring_color: guest ? '#c7c7cc' : HV_PROF_RINGS[L.length % HV_PROF_RINGS.length] }; if (guest) p.guest = true;
     for (const k of HV_PROF_LAY_KEYS) if (c[k] !== undefined) p[k] = clone(c[k]); return p; }; // starts as a copy of this Home Screen
   el.addEventListener('click', e => { const t = e.target.closest('[data-use],[data-a],[data-ring],[data-del],.sw[data-f]'); if (!t || t.disabled) return;
-    if (t.dataset.use) { hvProfLs(HV_PROF_LS, t.dataset.use); hvProfLs(HV_PROF_AUTO_LS, '0'); hvProfRefresh(); paint(); if (ctx.onUse) ctx.onUse(); return; }
+    if (t.dataset.use) { hvProfSess = t.dataset.use; hvProfLs(HV_PROF_LS, t.dataset.use); hvProfLs(HV_PROF_AUTO_LS, '0'); hvProfRefresh(); paint(); if (ctx.onUse) ctx.onUse(); return; }
     const a = t.dataset.a, gi = t.closest('[data-p]') ? Number(t.closest('[data-p]').dataset.p) : -1;
     if (a === 'auto') { const on = t.getAttribute('aria-checked') !== 'true'; hvProfLs(HV_PROF_AUTO_LS, on ? '1' : '0'); t.setAttribute('aria-checked', String(on)); for (const h of HV_HUBS) { h._profPres = undefined; if (on && h._profAuto) h._profAuto(); } return; }
     if (a === 'setup') { write((L, c) => { const hass = ctx.H(), S = (hass && hass.states) || {}, me = c.person || (hass && hass.user && Object.keys(S).find(k => k.startsWith('person.') && S[k].attributes.user_id === hass.user.id)) || '';
@@ -10332,9 +10346,12 @@ function hvProfilesUI(ctx) { const el = document.createElement('div'), clone = o
     if (a === 'add') { write((L, c) => L.push(fresh(L, c, 'New Profile', false))); return; }
     if (t.dataset.ring && gi >= 0) { write(L => { const i = hvProfList({ profiles: L })[gi]._i; L[i].ring_color = t.dataset.ring; }); return; }
     if (t.dataset.f === 'guest' && gi >= 0) { write(L => { const i = hvProfList({ profiles: L })[gi]._i; if (L[i].guest) delete L[i].guest; else L[i].guest = true; }); return; }
-    if (t.dataset.del != null) { const di = Number(t.dataset.del); write(L => { const i = hvProfList({ profiles: L })[di]._i; const gone = hvProfIdOf(L[i], i); L.splice(i, 1); if (hvProfLs(HV_PROF_LS) === gone) hvProfLs(HV_PROF_LS, null); }); } });
+    if (t.dataset.del != null) { const di = Number(t.dataset.del); write(L => { const i = hvProfList({ profiles: L })[di]._i; const gone = hvProfIdOf(L[i], i); L.splice(i, 1); if (hvProfLs(HV_PROF_LS) === gone) hvProfLs(HV_PROF_LS, null); const m = hvProfDevMap(ctx.cfg() || {}), left = Object.fromEntries(Object.entries(m).filter(([, e]) => (e && typeof e === 'object' ? e.profile : e) !== gone)); if (Object.keys(left).length !== Object.keys(m).length) setTimeout(() => ctx.save('profile_devices', Object.keys(left).length ? left : null), 0); }); } });
   el.addEventListener('keydown', e => { const t = e.target.closest('[data-use]'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); t.click(); } });
-  el.addEventListener('change', e => { const t = e.target, f = t.dataset && t.dataset.f, g = t.closest('[data-p]'); if (!f || !g || f === 'guest') return; const gi = Number(g.dataset.p);
+  el.addEventListener('change', e => { const t = e.target; if (t.matches && t.matches('select[data-devlink]')) { if (ctx.ro) return; const id = hvDevId(); if (!id) return;
+      const c = clone(ctx.cfg() || {}), m = Object.assign({}, hvProfDevMap(c)), v = String(t.value || ''); if (v) m[id] = { profile: v, name: hvDevName() }; else delete m[id];
+      hvProfSess = null; Promise.resolve(ctx.save('profile_devices', Object.keys(m).length ? m : null)).then(() => { hvProfRefresh(); paint(); if (ctx.onUse) ctx.onUse(); }); return; }
+    const f = t.dataset && t.dataset.f, g = t.closest('[data-p]'); if (!f || !g || f === 'guest') return; const gi = Number(g.dataset.p);
     write(L => { const i = hvProfList({ profiles: L })[gi]._i, v = String(t.value || '').trim(); if (v) L[i][f] = v; else delete L[i][f]; }); });
   el._refresh = paint; paint(); return el; }
 class HVHubCard extends HTMLElement {
@@ -11147,7 +11164,7 @@ class HVHubCard extends HTMLElement {
     const sig = String(mode); if (sig !== this._apSig) { this._apSig = sig; setTimeout(() => { for (const e of HVT.els) { try { hvThemeApply(e); } catch (x) {} } }, 0); } }
   _personTap() { if (hvProfList(this._hvRaw).length) { hvProfPop(this); return; } const p = this._person(); if (p) fire(this, 'hass-more-info', { entityId: p.entity_id }); }
   // Profiles › Switch automatically: the profile whose person is home (read-only presence); kept when none or more than one is home
-  _profAuto() { const c = this._hvRaw, L = hvProfList(c); if (L.length < 2 || !this._hass || !hvProfAutoOn(c)) return; const S = this._hass.states || {};
+  _profAuto() { const c = this._hvRaw, L = hvProfList(c); if (L.length < 2 || !this._hass || !hvProfAutoOn(c) || hvProfDevLink(c)) return; const S = this._hass.states || {};
     const home = L.filter(p => p.person && S[p.person] && S[p.person].state === 'home'), sig = home.map(p => p.id).join(',');
     if (sig === this._profPres) return; this._profPres = sig; if (home.length !== 1 || (this._prof && this._prof.id === home[0].id)) return;
     hvProfLs(HV_PROF_LS, home[0].id); setTimeout(hvProfRefresh, 0); }
