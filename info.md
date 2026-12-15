@@ -18,3 +18,5 @@ dashboards are in the repository (`themes/`, `button_card_templates/`, `examples
 **v2.0.1 and v2.0.2:** Settings > Dashboards > Add dashboard > **NotHomeView** creates a NotHomeView dashboard. v2.0.1 also fixes Home scroll, Controls editing, the Activity Bar circle, Reminders, Cooking, the Assist mic and the sidebar swipe. v2.0.2 reloads an open dashboard once after a HACS update.
 
 **v2.0.3:** Settings > Apps & Integrations > **Media Devices** lists every Home Assistant media player, each with a toggle to show or hide it in the Media player's **Speakers** list. All are on by default.
+
+**v2.0.4:** Settings > Profiles > **Use this device's profile** links a device to a profile, which loads by itself when the dashboard opens on that device; switching by hand still works. Media Devices choices are now saved per profile.

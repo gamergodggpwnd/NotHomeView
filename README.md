@@ -80,6 +80,10 @@ New additions to your home dashboard, from December 1 to 11, 2026.
 ### v2.0.3
 * **Media Devices (v2.0.3):** new Settings > Apps & Integrations > **Media Devices** page lists every Home Assistant media player, each with a toggle to show or hide it in the Media player's **Speakers** list. All are on by default.
 
+### v2.0.4
+* **Profiles by device (v2.0.4):** Settings > Profiles > **Use this device's profile** links a device to a profile, and that profile loads by itself whenever the dashboard opens on that device. Switching profiles by hand still works; on a linked device it lasts until the dashboard is opened again.
+* **Media Devices per profile (v2.0.4):** Media Devices choices are now saved per profile.
+
 ### V2 screenshots
 
 All screenshots use sample data.
