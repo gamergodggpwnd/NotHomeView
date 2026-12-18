@@ -10249,7 +10249,7 @@ const hvBgLevel = c => { c = c || {}; const l = Number(c.bg_blur_level); if (c.b
 const HV_PROF_ID_KEYS = ['name', 'person', 'ring_color', 'avatar'];
 const HV_PROF_LAY_KEYS = ['media_hidden', 'apps', 'home_cards', 'home_layout', 'home_places', 'side_cards', 'side_tiles', 'side_sizes', 'show_homie', 'show_calendar', 'photo_size', 'calendar_size', 'calendar_entities'];
 const HV_PROF_BG_KEYS = ['wallpaper', 'bg_blur_level', 'photo_backdrop', 'bg_freeze', 'dim', 'screensaver_style', 'screensaver_colors', 'screensaver_faces', 'screensaver_face_index', 'screensaver_faces_stash', 'screensaver_schedule'];
-const hvProfLayKeys = c => (c && c.profile_sync_wallpaper === true) ? HV_PROF_LAY_KEYS.concat(HV_PROF_BG_KEYS) : HV_PROF_LAY_KEYS;
+const hvProfLayKeys = c => (c && c.profile_sync_wallpaper !== false) ? HV_PROF_LAY_KEYS.concat(HV_PROF_BG_KEYS) : HV_PROF_LAY_KEYS;
 const hvProfSnapVal = (c, k) => {
   if (c && c[k] !== undefined) return JSON.parse(JSON.stringify(c[k]));
   if (k === 'apps') return JSON.parse(JSON.stringify(HUB_APPS));
@@ -10446,7 +10446,7 @@ class HVHubCard extends HTMLElement {
   constructor() { super(); this.attachShadow({ mode: 'open' }); this._layer = 0; }
   static get defaults() { return { theme: HV_THEME_DEFAULT, person: '', morning_start: 5, afternoon_start: 12, evening_start: 17, greeting_morning: 'Good morning', greeting_afternoon: 'Good afternoon',
     greeting_evening: 'Good evening', photo_source_mode: 'media', photo_album_url: '', photo_source: '', photo_interval: 25, photo_order: 'random', blur: 32, dim: 0.32, bg_blur_level: 3, photo_backdrop: true, bg_freeze: true, photo_tap: 'viewer', photo_viewer_nav: true, photo_viewer_swipe: true, photo_viewer_add: true, photo_gallery_upload: true, photo_viewer_pause: true, photo_label: 'Photos', photo_max_aspect: 2.6,
-    home_style: 'grid4', appearance_home: true, theme_switch: 'sun', theme_day_at: '07:00', theme_night_at: '19:00', tile_day: 'white', tile_night: 'graphite', accent: 'purple', bold_numbers: true, text_size: 'default', reduce_transparency: false, show_calendar: true, calendar_size: 'full', calendar_layout: 'wide', calendar_columns: 3, calendar_days: 7, calendar_title: 'Calendar', calendar_min_height: 240, max_icon: 140, edge_sidebar: true, ss_hold: true, weather_entity: '', photo_size: 'wide', side_portrait: 'below', side_sizes: '', row_units: 3, block_pull_refresh: true, calendar_rows: 'auto', swipe_screensaver: 'auto', swipe_open_home: false, profile_sync_wallpaper: false, show_homie: false, full_height_popups: true, popup_edit: true, assistant_enabled: false, assistant_pipeline: 'preferred', assistant_theme: 'same', assistant_button: true, assistant_speak: true, assistant_auto_listen: true, assistant_orb: true, assistant_face: 'orb', assistant_continue: true, assistant_silence_timeout: 5, assistant_end_of_speech_pause: 2, assistant_history_retention: 'forever', assistant_dismiss_phrases: "thank you, thanks, thanks jarvis, thank you jarvis, thanks homey, thank you homey, thanks homie, thank you homie, goodbye, bye, good bye, that's all, that's it, never mind, nevermind, stop, cancel, no thanks, I'm done", assistant_quiet_volume_below: 5, assistant_quiet_start: '23:30', assistant_quiet_end: '10:00', timer_sound: true }; }
+    home_style: 'grid4', appearance_home: true, theme_switch: 'sun', theme_day_at: '07:00', theme_night_at: '19:00', tile_day: 'white', tile_night: 'graphite', accent: 'purple', bold_numbers: true, text_size: 'default', reduce_transparency: false, show_calendar: true, calendar_size: 'full', calendar_layout: 'wide', calendar_columns: 3, calendar_days: 7, calendar_title: 'Calendar', calendar_min_height: 240, max_icon: 140, edge_sidebar: true, ss_hold: true, weather_entity: '', photo_size: 'wide', side_portrait: 'below', side_sizes: '', row_units: 3, block_pull_refresh: true, calendar_rows: 'auto', swipe_screensaver: 'auto', swipe_open_home: false, profile_sync_wallpaper: true, show_homie: false, full_height_popups: true, popup_edit: true, assistant_enabled: false, assistant_pipeline: 'preferred', assistant_theme: 'same', assistant_button: true, assistant_speak: true, assistant_auto_listen: true, assistant_orb: true, assistant_face: 'orb', assistant_continue: true, assistant_silence_timeout: 5, assistant_end_of_speech_pause: 2, assistant_history_retention: 'forever', assistant_dismiss_phrases: "thank you, thanks, thanks jarvis, thank you jarvis, thanks homey, thank you homey, thanks homie, thank you homie, goodbye, bye, good bye, that's all, that's it, never mind, nevermind, stop, cancel, no thanks, I'm done", assistant_quiet_volume_below: 5, assistant_quiet_start: '23:30', assistant_quiet_end: '10:00', timer_sound: true }; }
   static getStubConfig(hass) { return { apps: HUB_APPS.map(a => Object.assign({}, a)), calendar_entities: Object.keys((hass && hass.states) || {}).filter(k => k.startsWith('calendar.')).slice(0, 3) }; }
   static getConfigElement() { return document.createElement('homeview-hub-card-editor'); }
   setConfig(c) { if (!c) throw new Error('Invalid configuration'); this._hvRaw = c; this._prof = hvProfCur(c); if (this._prof) c = hvProfEff(c, this._prof); const old = this._config, nc = Object.assign({}, HVHubCard.defaults, c);
@@ -14463,16 +14463,16 @@ const hvSsHex = v => { const s = String(v || '').trim(); const m = /^#([0-9a-f]{
 const hvSsStrip = (style, cols) => { const defs = HV_SS_COLS[style] || []; const o = {};
   for (const d of defs) { const h = hvSsHex(cols && cols[d.k]); if (h && h !== d.d) o[d.k] = h; } return Object.keys(o).length ? o : null; };
 const hvSsMerge = (style, cols) => { const defs = HV_SS_COLS[style] || [], o = {}; for (const d of defs) o[d.k] = (hvSsHex(cols && cols[d.k]) || d.d); return o; };
-const hvSsProfView = hub => (hub && hub.profile_sync_wallpaper === true) ? hvProfFlat(hub) : hub;
+const hvSsProfView = hub => (hub && hub.profile_sync_wallpaper !== false) ? hvProfFlat(hub) : hub;
 const hvSsProfTarget = hub => {
-  if (!hub || hub.profile_sync_wallpaper !== true) return hub;
+  if (!hub || hub.profile_sync_wallpaper === false) return hub;
   const p = hvProfCur(hub);
   return (p && !hvProfMain(hub, p) && Array.isArray(hub.profiles) && hub.profiles[p._i]) ? hub.profiles[p._i] : hub;
 };
 const hvSsProfSuffix = () => {
   try {
     const lv = hvSsLv(), hub = (lv && lv.config && hvHubCfgOf(lv.config)) || ([...HV_HUBS].find(x => x.isConnected && x._hvRaw) || {})._hvRaw;
-    if (hub && hub.profile_sync_wallpaper === true) { const p = hvProfCur(hub); if (p && p.id) return ':' + p.id; }
+    if (hub && hub.profile_sync_wallpaper !== false) { const p = hvProfCur(hub); if (p && p.id) return ':' + p.id; }
   } catch (e) {}
   return '';
 };
