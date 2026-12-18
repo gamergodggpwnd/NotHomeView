@@ -3965,10 +3965,10 @@ class HVGridCard extends HTMLElement {
   _edgeBind(on) {
     if (!this._edgeH) { let st = null;
       const ts = e => { st = null; const c = this._config || {}; if (c.edge_sidebar === false || this._edit || !this.isConnected || e.touches.length !== 1 || hvInUi(e) || hvEdOpen()) return;
-        const t = e.touches[0]; if (t.clientX <= 24 + this._px('env(safe-area-inset-left, 0px)')) st = { x: t.clientX, y: t.clientY, done: false }; };
+        const t = e.touches[0]; if (t.clientX <= 36 + this._px('env(safe-area-inset-left, 0px)')) st = { x: t.clientX, y: t.clientY, done: false }; };
       const tm = e => { if (!st) return; const t = e.touches[0], dx = t.clientX - st.x, dy = t.clientY - st.y;
         if (e.cancelable) e.preventDefault(); // hold the page scroller still during the edge gesture
-        if (!st.done && dx > 36 && Math.abs(dy) < dx) { st.done = true; this._openSidebar(); }
+        if (!st.done && dx > 28 && Math.abs(dy) < dx * 1.1) { st.done = true; this._openSidebar(); }
         else if (!st.done && Math.abs(dy) > 60) st = null; };
       const te = () => { st = null; };
       this._edgeH = [['touchstart', ts, { capture: true, passive: true }], ['touchmove', tm, { capture: true, passive: false }], ['touchend', te, true], ['touchcancel', te, true]]; }
@@ -4305,9 +4305,11 @@ async function hvQuietSave(grid, lv, cfg) { const view = hvHuiView(grid); if (!v
 async function hvGridMutate(grid, fn, quiet) { const root = hvFindRoot(grid), lv = root && root.lovelace;
   if (!lv) throw new Error('open this from the dashboard to save'); if (lv.mode === 'yaml') throw new Error('this dashboard is in YAML mode: edit it in the YAML');
   const dash = lv.urlPath || ssDash(), q = { type: 'lovelace/config', force: true }; if (dash) q.url_path = dash;
-  const fresh = JSON.parse(JSON.stringify(await grid._hass.callWS(q))), hits = hvGridAt(fresh, grid), hit = hits.find(x => x.v === root._curView) || hits[0];
+  let fresh = JSON.parse(JSON.stringify(await grid._hass.callWS(q))), fromStrat = false;
+  if ((!fresh || !Array.isArray(fresh.views)) && lv.config && Array.isArray(lv.config.views)) { fresh = JSON.parse(JSON.stringify(lv.config)); delete fresh.strategy; fromStrat = true; }
+  const hits = hvGridAt(fresh, grid), hit = hits.find(x => x.v === root._curView) || hits[0];
   if (!hit) throw new Error('this page changed since it loaded: reload the page and try again');
-  const same = quiet && JSON.stringify(fresh) === JSON.stringify(lv.rawConfig || lv.config); hit.node.cards = fn((hit.node.cards || []).slice());
+  const same = !fromStrat && quiet && JSON.stringify(fresh) === JSON.stringify(lv.rawConfig || lv.config); hit.node.cards = fn((hit.node.cards || []).slice());
   if (typeof lv.saveConfig === 'function' && (lv.urlPath || null) === (dash || null)) { if (same) await hvQuietSave(grid, lv, fresh); else await lv.saveConfig(fresh); }
   else { const sv = { type: 'lovelace/config/save', config: fresh }; if (dash) sv.url_path = dash; await grid._hass.callWS(sv); } }
 /* 1.32.0: HA's card edit-mode wrapper (hui-card-edit-mode) greys the whole card and puts a pencil in the middle when it's touched. Over a
@@ -4552,11 +4554,15 @@ const hvInDialog = el => { for (let n = el, d = 0; n && d < 40; d++) { if (n.tag
 async function hvHubMutate(h, sig0, raw, extra) { const root = hvFindRoot(h), lv = root && root.lovelace;
   if (!lv) throw new Error('open this from the dashboard to save'); if (lv.mode === 'yaml') throw new Error('this dashboard is in YAML mode: edit it in the YAML');
   const dash = lv.urlPath || ssDash(), q = { type: 'lovelace/config', force: true }; if (dash) q.url_path = dash;
-  const fresh = JSON.parse(JSON.stringify(await h._hass.callWS(q))), hubs = [];
-  const walk = (o, d) => { if (!o || typeof o !== 'object' || d > 14) return; if (!Array.isArray(o) && o.type === 'custom:homeview-hub-card') hubs.push(o); for (const v of Array.isArray(o) ? o : Object.values(o)) walk(v, d + 1); };
-  walk(fresh.views, 0); const node = hubs.find(o => JSON.stringify(o) === sig0) || (hubs.length === 1 ? hubs[0] : null);
+  let fresh = JSON.parse(JSON.stringify(await h._hass.callWS(q))), fromStrat = false;
+  if ((!fresh || !Array.isArray(fresh.views)) && lv.config && Array.isArray(lv.config.views)) { fresh = JSON.parse(JSON.stringify(lv.config)); delete fresh.strategy; fromStrat = true; }
+  const hubs = [], curHubs = [];
+  const walk = (o, d, out) => { if (!o || typeof o !== 'object' || d > 14) return; if (!Array.isArray(o) && o.type === 'custom:homeview-hub-card') out.push(o); for (const v of Array.isArray(o) ? o : Object.values(o)) walk(v, d + 1, out); };
+  walk(fresh && fresh.views, 0, hubs);
+  if (fresh && Array.isArray(fresh.views) && fresh.views[root._curView]) walk(fresh.views[root._curView], 0, curHubs);
+  const node = hubs.find(o => JSON.stringify(o) === sig0) || (curHubs.length === 1 ? curHubs[0] : (hubs.length === 1 ? hubs[0] : null));
   if (!node) throw new Error('the Home Screen changed since it loaded: reload the page and try again');
-  const same = JSON.stringify(fresh) === JSON.stringify(lv.rawConfig || lv.config);
+  const same = !fromStrat && JSON.stringify(fresh) === JSON.stringify(lv.rawConfig || lv.config);
   for (const k of Object.keys(node)) delete node[k]; Object.assign(node, JSON.parse(JSON.stringify(raw))); if (extra) extra(fresh, node);
   if (typeof lv.saveConfig === 'function' && (lv.urlPath || null) === (dash || null)) { if (same) await hvQuietSave(h, lv, fresh); else await lv.saveConfig(fresh); }
   else { const sv = { type: 'lovelace/config/save', config: fresh }; if (dash) sv.url_path = dash; await h._hass.callWS(sv); } }
@@ -4570,7 +4576,11 @@ const HUB_CAL_SIZES = [['full', 'mdi:view-agenda-outline', 'Full · 2 rows'], ['
    Cards are read-only: weather.* state + forecasts, calendar.* events, sun.sun. Tap: the Weather popup / the Calendar app. */
 const HW_SIZES = {
   weather: [['small', 'Small', 2, 2], ['sunset', 'Small · Sunset', 2, 2], ['medium', 'Medium', 4, 2], ['large', 'Large', 4, 4]],
-  calendar: [['small', 'Small · Up next', 2, 2], ['date', 'Small · Date', 2, 2], ['medium', 'Medium', 4, 2], ['large', 'Large', 4, 4], ['xl', 'Extra large · Week', 8, 4]] };
+  calendar: [['small', 'Small · Up next', 2, 2], ['date', 'Small · Date', 2, 2], ['medium', 'Medium', 4, 2], ['large', 'Large', 4, 4], ['xl', 'Extra large · Week', 8, 4]],
+  reminders: [['small', 'Small', 2, 2], ['medium', 'Medium', 4, 2], ['large', 'Large', 4, 4]] };
+const hwCardType = t => t === 'calendar' ? 'calendar' : t === 'reminders' ? 'reminders' : 'weather';
+const hwCardName = t => t === 'calendar' ? 'Calendar' : t === 'reminders' ? 'Reminders' : 'Weather';
+const hwTodoIds = hub => Object.keys((hub && hub._hass && hub._hass.states) || {}).filter(k => k.startsWith('todo.')).sort();
 const HW_SZ_ICON = { square: 'mdi:square-rounded-outline', wide: 'mdi:rectangle-outline', big: 'mdi:square-outline', small: 'mdi:square-rounded-outline', sunset: 'mdi:weather-sunset', date: 'mdi:calendar-today', medium: 'mdi:rectangle-outline', large: 'mdi:square-outline', xl: 'mdi:view-week-outline' };
 const hwSize = (type, k) => { const L = HW_SIZES[type] || HW_SIZES.weather; return L.find(s => s[0] === k) || L[0]; };
 // the built-in Calendar in the grid: calendar_size (older sizes map to the nearest card size; the classic full-width calendar = the week card)
@@ -4642,7 +4652,37 @@ function hwEv(hub) { const ids = hwCalIds(hub), D = hub._hw || (hub._hw = {}), S
       .then(rs => { n.list = rs.flat().filter(x => x.st && !isNaN(x.st)).sort((a, b) => a.st - b.st); n.busy = false; hub._hwPaint(true); }); }
   return D.ev; }
 // ---- the cards' markup (painted only when it changes)
-function hwHtml(hub, cfg, cells) { try { return cfg.type === 'weather' ? hwWxHtml(hub, cfg, cells) : hwCalHtml(hub, cfg, cells); } catch (e) { return `<div class="hwe">${esc(String(e && e.message || e))}</div>`; } }
+function hwRemData(hub) {
+  const ids = hwTodoIds(hub), D = hub._hw || (hub._hw = {}), S = (hub._hass && hub._hass.states) || {}, now = Date.now();
+  const sig = ids.map(i => i + ':' + ((S[i] && S[i].state) || '')).join(';'); let r = D.rem;
+  if (!ids.length) return { ids, items: [], count: 0 };
+  if (!r || r.sig !== sig || now - r.at > 120000) {
+    if (r && r.busy && now - r.at < 15000) return r;
+    const count = ids.reduce((s, i) => s + Math.max(0, Number((S[i] && S[i].state) || 0) || 0), 0);
+    const n = D.rem = { sig, at: now, ids, items: (r && r.items) || null, count, busy: true };
+    if (hub._hass && typeof hub._hass.callWS === 'function') {
+      hub._hass.callWS({ type: 'call_service', domain: 'todo', service: 'get_items', service_data: { status: 'needs_action' }, target: { entity_id: ids }, return_response: true })
+        .then(res => {
+          const resp = (res && res.response) || res || {}, list = [];
+          for (const id of ids) {
+            const arr = (resp[id] && resp[id].items) || [];
+            for (const it of arr) if (it && it.summary) list.push({ s: String(it.summary), due: it.due || '' });
+          }
+          n.items = list; n.count = list.length || count; n.busy = false; hub._hwPaint(true);
+        }).catch(() => { n.busy = false; });
+    } else n.busy = false;
+  }
+  return D.rem;
+}
+function hwRemHtml(hub, cfg, cells) {
+  const d = hwRemData(hub), sz = cfg.size || 'small', max = sz === 'large' ? 7 : sz === 'medium' ? 4 : 3;
+  const items = Array.isArray(d.items) ? d.items : [], cnt = d.count || items.length || 0;
+  const rows = items.length
+    ? items.slice(0, max).map(x => `<div class="rm-r"><span class="rm-d"></span><span class="rm-t">${esc(x.s)}</span></div>`).join('')
+    : `<div class="rm-e">${d.ids && d.ids.length ? (cnt > 0 ? `${cnt} open ${cnt === 1 ? 'reminder' : 'reminders'}` : 'All caught up') : 'No reminders yet'}</div>`;
+  return `<div class="w-rem"><div class="rm-h"><span class="rm-ic"><ha-icon icon="mdi:format-list-checks"></ha-icon></span><span class="rm-n">${cnt}</span></div><div class="rm-lb">Reminders</div><div class="rm-ls">${rows}</div></div>`;
+}
+function hwHtml(hub, cfg, cells) { try { return cfg.type === 'weather' ? hwWxHtml(hub, cfg, cells) : cfg.type === 'reminders' ? hwRemHtml(hub, cfg, cells) : hwCalHtml(hub, cfg, cells); } catch (e) { return `<div class="hwe">${esc(String(e && e.message || e))}</div>`; } }
 const hwLang = hub => (hub._hass.locale && hub._hass.locale.language) || navigator.language;
 const hwTime = (hub, d, short) => { const o = { hour: 'numeric' }; if (!short) o.minute = '2-digit'; const t = hub._hass.locale && hub._hass.locale.time_format; if (t === '24') o.hour12 = false; else if (t === '12') o.hour12 = true;
   return d.toLocaleTimeString(hwLang(hub), o).replace(/\s+/g, short ? '' : ' '); };
@@ -4733,6 +4773,14 @@ const HW_CSS = `
 .w-sun .lbl ha-icon{--mdc-icon-size:calc(var(--f) * 15)}.w-sun .big2{font-size:calc(var(--f) * 26);font-weight:500;margin-top:2px;white-space:nowrap}
 .w-sun .arc{flex:1;width:100%;min-height:0;overflow:visible}.w-sun .p{fill:none;stroke:rgba(255,255,255,.55);stroke-width:1.6;vector-effect:non-scaling-stroke;stroke-dasharray:3 3}.w-sun .hz{stroke:rgba(255,255,255,.4);stroke-width:1;vector-effect:non-scaling-stroke}
 .w-sun .sn{fill:#ffd60a;filter:drop-shadow(0 0 4px #ffd60a)}.w-sun .sub{font-size:calc(var(--f) * 11.5);font-weight:600;opacity:.9}
+.w-rem{display:flex;flex-direction:column;height:100%;min-height:0}.rm-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:calc(var(--f) * 4)}
+.rm-ic{width:calc(var(--f) * 28);height:calc(var(--f) * 28);border-radius:50%;background:linear-gradient(180deg,#ff6961 0%,#ff3b30 100%);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+.rm-ic ha-icon{--mdc-icon-size:calc(var(--f) * 17)}.rm-n{font-size:calc(var(--f) * 26);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.rm-lb{font-size:calc(var(--f) * 13);font-weight:700;color:#ff3b30;margin-bottom:calc(var(--f) * 4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-ls{display:flex;flex-direction:column;gap:calc(var(--f) * 4);flex:1;min-height:0;overflow:hidden}
+.rm-r{display:flex;align-items:center;gap:calc(var(--f) * 6);font-size:calc(var(--f) * 12.5);line-height:1.25;min-width:0}
+.rm-d{width:calc(var(--f) * 8);height:calc(var(--f) * 8);border-radius:50%;border:1.5px solid rgba(142,142,147,.7);flex:none}
+.rm-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.rm-e{font-size:calc(var(--f) * 12.5);opacity:.65;margin-top:auto}
 .c-s .wd,.c-m .wd,.c-l .wd{color:#ff453a;font-size:calc(var(--f) * 12.5);font-weight:700;letter-spacing:.02em}.c-s .dn,.c-m .dn{font-size:calc(var(--f) * 36);font-weight:300;line-height:1;margin:calc(var(--f) * 1) 0 calc(var(--f) * 6)}
 .evs{display:flex;flex-direction:column;gap:calc(var(--f) * 4);min-height:0}
 .hw .ev{position:relative;padding-left:calc(var(--f) * 8);display:flex;flex-direction:column;min-width:0}.hw .ev::before{content:'';position:absolute;left:0;top:1px;bottom:1px;width:calc(var(--f) * 3);border-radius:3px;background:var(--c)}
@@ -4804,10 +4852,7 @@ const HV_GAL_XL = [['big', 'Large', 4, 4]];
 const HV_GAL = {
   thermostat: { name: 'Thermostat', ico: 'mdi:thermostat', bg: 'linear-gradient(180deg,#ff9f0a 0%,#ff6b00 100%)', desc: 'Set point, mode and current temperature, from a climate entity.', tag: 'homeview-thermostat-card', sizes: HV_GAL_SZ, need: 'climate.', miss: 'No climate entity in Home Assistant', keys: 'climate climate control heat cool' },
   light: { name: 'Lights', ico: 'mdi:lightbulb', bg: 'linear-gradient(180deg,#ffd60a 0%,#ff9f0a 100%)', fg: '#1c1c1e', desc: 'A light tile: tap to toggle, with brightness on the tile.', tag: 'homeview-light-card', sizes: HV_GAL_SZ, need: 'light.', miss: 'No light entity in Home Assistant', keys: 'light lights lamp brightness' },
-  music: { name: 'Media', ico: 'mdi:music', bg: 'linear-gradient(180deg,#ff375f 0%,#c9346c 100%)', desc: 'What is playing, from a media player. Tap opens Now Playing.', tag: 'homeview-music-card', sizes: HV_GAL_SZ, need: 'media_player.', miss: 'No media player in Home Assistant', keys: 'music media speaker now playing' },
-  nowplaying: { name: 'Now Playing', ico: 'mdi:play-box-multiple', bg: 'linear-gradient(180deg,#bf5af2 0%,#7d3cff 100%)', desc: 'Artwork, transport, progress and volume for a media player.', tag: 'homeview-now-playing-card', sizes: HV_GAL_LG, need: 'media_player.', miss: 'No media player in Home Assistant', keys: 'now playing media music artwork' },
-  tv: { name: 'TV', ico: 'mdi:television', bg: 'linear-gradient(180deg,#64d2ff 0%,#0a84ff 100%)', desc: 'A TV tile like Media; tap opens the TV player and remote.', tag: 'homeview-tv-card', sizes: HV_GAL_SZ, need: 'media_player.', miss: 'No media player in Home Assistant', keys: 'tv television remote' },
-  tvplayer: { name: 'TV Player', ico: 'mdi:television-play', bg: 'linear-gradient(180deg,#5e5ce6 0%,#3634a3 100%)', desc: 'The TV player on its own: picture, transport, apps and remote.', tag: 'homeview-tv-player-card', sizes: HV_GAL_LG, need: 'media_player.', miss: 'No media player in Home Assistant', keys: 'tv player television remote' },
+  music: { name: 'Media', ico: 'mdi:music', bg: 'linear-gradient(180deg,#ff375f 0%,#c9346c 100%)', desc: 'What is playing, from a media player. Tap opens Now Playing.', tag: 'homeview-music-card', sizes: HV_GAL_SZ, need: 'media_player.', miss: 'No media player in Home Assistant', keys: 'music media speaker' },
   camera: { name: 'Camera', ico: 'mdi:cctv', bg: 'linear-gradient(180deg,#8e8e93 0%,#636366 100%)', desc: 'A live camera tile, with a name overlay. Tap for a larger view.', tag: 'homeview-camera-card', sizes: HV_GAL_SZ, need: 'camera.', miss: 'No camera entity in Home Assistant', keys: 'camera security doorbell cctv' },
   garage: { name: 'Garage', ico: 'mdi:garage', bg: 'linear-gradient(180deg,#acacb0 0%,#6e6e73 100%)', desc: 'Open or close a garage door, with optional confirmation.', tag: 'homeview-garage-card', sizes: HV_GAL_SZ, need: 'cover.', miss: 'No cover entity in Home Assistant', keys: 'garage door cover security' },
   scene: { name: 'Scene', ico: 'mdi:palette', bg: 'linear-gradient(180deg,#32d74b 0%,#248a3d 100%)', desc: 'A scene or script button, with optional confirmation.', tag: 'homeview-scene-card', sizes: HV_GAL_SZ, need: ['scene.', 'script.'], miss: 'No scene or script in Home Assistant', keys: 'scene script good night morning' },
@@ -4817,8 +4862,6 @@ const HV_GAL = {
   battery: { name: 'Battery', ico: 'mdi:battery', bg: 'linear-gradient(180deg,#30d158 0%,#248a3d 100%)', desc: 'Battery level as a glass bar, with a bolt while it is charging.', tag: 'homeview-battery-card', sizes: HV_GAL_SZ, keys: 'battery charge level' },
   person: { name: 'People', ico: 'mdi:account', bg: 'linear-gradient(180deg,#64d2ff 0%,#0071e3 100%)', desc: 'A person tile: avatar, status and location. Tap opens a map.', tag: 'homeview-person-card', sizes: HV_GAL_SZ, need: 'person.', miss: 'No person entity in Home Assistant', keys: 'people person find my location security' },
   events: { name: 'Events', ico: 'mdi:calendar-clock', bg: '#fff', fg: '#ff3b30', desc: 'Upcoming events from your calendars, on NotHomeView glass.', tag: 'homeview-calendar-card', sizes: HV_GAL_LG, need: 'calendar.', miss: 'No calendar in Home Assistant', keys: 'events calendar agenda upcoming' },
-  glass: { name: 'Glass', ico: 'mdi:view-dashboard-variant', bg: 'linear-gradient(180deg,#7d7aff 0%,#4c49d0 100%)', desc: 'A page of frosted-glass tiles: thermostat, analog clock, scene, lock and a light.', tag: 'homeview-glass-page', sizes: HV_GAL_XL, keys: 'glass clock climate lock light page screensaver' },
-  myhome: { name: 'My Home', ico: 'mdi:home-variant', bg: 'linear-gradient(180deg,#ff9f0a 0%,#c93400 100%)', desc: 'An Apple Home style page: pills, cameras, scenes and devices by room.', tag: 'homeview-myhome-card', sizes: HV_GAL_XL, keys: 'my home rooms devices scenes cameras' },
   house: { name: 'House', ico: 'mdi:home-analytics', bg: 'linear-gradient(180deg,#64d2ff 0%,#2f8fe0 100%)', desc: 'A house overview with weather and the garage, as labels on the home.', tag: 'homeview-house-card', sizes: HV_GAL_LG, keys: 'house home overview weather garage' }
 };
 const hvHubArr = { hub: null, orig: null, ctl: new Map(), timer: null, drag: null, rs: null, dirty: false, busy: false, conv: false,
@@ -4924,6 +4967,7 @@ const hvHubArr = { hub: null, orig: null, ctl: new Map(), timer: null, drag: nul
   galItems() { const h = this.hub, S = (h._hass && h._hass.states) || {}, wx = hwWxId(h), cal = hwCalIds(h).length, hm = this.hasHomey();
     const P = { weather: { name: 'Weather', ico: 'mdi:weather-partly-cloudy', bg: 'linear-gradient(180deg,#5ac8fa 0%,#2f8fe0 100%)', desc: 'Current conditions, the next hours and the days ahead, from your weather entity.', sizes: HW_SIZES.weather, keys: 'weather forecast conditions sunset' },
       calendar: { name: 'Calendar', ico: 'mdi:calendar-today', bg: '#fff', fg: '#ff3b30', desc: "Today's date and what's coming up, from your calendars.", sizes: HW_SIZES.calendar, keys: 'calendar date events agenda' },
+      reminders: { name: 'Reminders', ico: 'mdi:format-list-checks', bg: '#fff', fg: '#ff3b30', desc: 'Open items from your Home Assistant to-do lists.', sizes: HW_SIZES.reminders, keys: 'reminders todo list tasks checklist' },
       homey: { name: 'Homey', ico: '', bg: 'linear-gradient(180deg,#5ccdff 0%,#2ba6e0 100%)', desc: 'The NotHomeView house mascot, as a living tile on your Home Screen. There is one Homey.', sizes: [['square', 'Small', 2, 2], ['wide', 'Medium', 4, 2], ['big', 'Large', 4, 4]], keys: 'homey homie mascot house' } };
     for (const [k, g] of Object.entries(HV_GAL)) P[k] = { name: g.name, ico: g.ico, bg: g.bg, fg: g.fg || '#fff', desc: g.desc, sizes: g.sizes, keys: g.keys || '' };
     const why = (p, k) => {
@@ -4941,7 +4985,7 @@ const hvHubArr = { hub: null, orig: null, ctl: new Map(), timer: null, drag: nul
     const $ = q => sr.querySelector(q), wall = $('.wall'), main = $('.main'), prov = $('.prov'), inp = $('input');
     wrap._off = () => { for (const x of homeys) { clearInterval(x.iv); x.hm.stop(); } homeys.length = 0; }; // hvEcl.closeMenu: stop Homey's previews
     const icoHtml = p => p === 'homey' ? `<span class="pi" style="background:${P.homey.bg}">${HV_HOMIE_ICO}</span>` : `<span class="pi" style="background:${P[p].bg};color:${P[p].fg || '#fff'}"><ha-icon icon="${P[p].ico}"></ha-icon></span>`;
-    const SUGG = [['weather', 'medium'], ['light', 'square'], ['calendar', 'small'], ['music', 'wide'], ['homey', 'square'], ['thermostat', 'wide'], ['weather', 'small'], ['camera', 'square'], ['calendar', 'date'], ['glass', 'big'], ['person', 'square'], ['weather', 'sunset'], ['scene', 'square'], ['nowplaying', 'wide'], ['garage', 'square'], ['calendar', 'medium'], ['homey', 'wide'], ['entity', 'square'], ['weather', 'large'], ['events', 'wide'], ['battery', 'square'], ['calendar', 'large'], ['house', 'wide'], ['tv', 'square'], ['calendar', 'xl']];
+    const SUGG = [['weather', 'medium'], ['light', 'square'], ['calendar', 'small'], ['reminders', 'small'], ['music', 'wide'], ['homey', 'square'], ['thermostat', 'wide'], ['weather', 'small'], ['camera', 'square'], ['calendar', 'date'], ['person', 'square'], ['weather', 'sunset'], ['scene', 'square'], ['garage', 'square'], ['calendar', 'medium'], ['homey', 'wide'], ['entity', 'square'], ['weather', 'large'], ['events', 'wide'], ['battery', 'square'], ['calendar', 'large'], ['house', 'wide'], ['tv', 'square'], ['calendar', 'xl']];
     const match = p => { const q = st.q.trim().toLowerCase(); if (!q) return true; const x = P[p]; return [x.name, x.desc, x.keys || '', ...x.sizes.map(s => s[1])].join(' ').toLowerCase().includes(q) || (p === 'homey' && /homie|mascot|house/.test(q)); };
     const geo = () => { const W = Math.max(200, wall.clientWidth || main.clientWidth - 40), gg = W < 520 ? 10 : 14, gc = W >= 8 * 58 + 7 * gg ? 8 : 4, gu = Math.max(30, Math.min(76, Math.floor((W - (gc - 1) * gg) / gc)));
       wall.style.setProperty('--gc', gc); wall.style.setProperty('--gu', gu + 'px'); wall.style.setProperty('--gg', gg + 'px'); wall.style.setProperty('--hu', ((2 * gu + gg) / 1.55).toFixed(1) + 'px'); wall.style.setProperty('--I', Math.round(gu * 0.8) + 'px'); return { gc }; };
@@ -4958,7 +5002,7 @@ const hvHubArr = { hub: null, orig: null, ctl: new Map(), timer: null, drag: nul
           if (h._hass) el.hass = h._hass; if (el.tagName && el.tagName.startsWith('HOMEVIEW-')) { el.setAttribute('floor', ''); el.setAttribute('hv-home', ''); }
           cv.appendChild(el); } catch (x) { cv.innerHTML = `<span class="ph">${icoHtml(p)}</span>`; }
         b.appendChild(cv); }
-      else { const ty = p === 'weather' ? 'weather' : 'calendar'; b.innerHTML = `<span class="cv hw" data-ty="${ty}" data-sz="${k}"><span class="hwi">${hwHtml(h, { type: ty, size: k }, [w, hh])}</span></span>`; }
+      else { const ty = hwCardType(p); b.innerHTML = `<span class="cv hw" data-ty="${ty}" data-sz="${k}"><span class="hwi">${hwHtml(h, { type: ty, size: k }, [w, hh])}</span></span>`; }
       const c = document.createElement('span'); c.className = 'cap'; c.innerHTML = '<b></b><small></small>'; c.querySelector('b').textContent = cap || (p === 'homey' ? 'Homey' : P[p].name); c.querySelector('small').textContent = no || `${s[1]} · ${s[2]} × ${s[3]}${w < s[2] ? ' (shows as Large here)' : ''}`; b.appendChild(c);
       b.addEventListener('click', e => { e.stopPropagation(); if (no) { if (p === 'homey' && hm) hvToast('Homey is already on your Home Screen', 'hv-arrange'); return; } close(); if (p === 'homey') this.addHomey(k); else if (HV_GAL[p]) this.addHvCard(p, k); else this.addCard(p, k); });
       return b; };
@@ -4979,7 +5023,7 @@ const hvHubArr = { hub: null, orig: null, ctl: new Map(), timer: null, drag: nul
     wrap.querySelector('.scrim').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); close(); }); // outside: closes the gallery only
     hvEcl.lay.appendChild(wrap); paint(); requestAnimationFrame(() => { if (host.isConnected) paint(); }); const f = prov.querySelector('.pr'); if (f) f.focus({ preventScroll: true }); },
   addCard(type, size) { let n = 0; this.change(raw => this.edit(raw, 'card', a => { a.push({ type, size }); n = a.length - 1; }));
-    hvToast(`${type === 'weather' ? 'Weather' : 'Calendar'} card added · tap an empty spot to save`, 'hv-arrange');
+    hvToast(`${hwCardName(type)} card added · tap an empty spot to save`, 'hv-arrange');
     setTimeout(() => { const el = this.hub && this.hub._hgMap && this.hub._hgMap.get('w:' + n); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 80); },
   addHvCard(key, size) { const g = HV_GAL[key]; if (!g || !this.hub) return;
     const cls = customElements.get(g.tag); let stub = {}; try { if (cls && cls.getStubConfig) stub = cls.getStubConfig(this.hub._hass) || {}; } catch (e) {}
@@ -4998,7 +5042,7 @@ const hvHubArr = { hub: null, orig: null, ctl: new Map(), timer: null, drag: nul
   box(it) { const r = it.el.getBoundingClientRect(), M = this.hub && this.hub._hgM; if (it.kind !== 'app' || !M || !r.width) return r;
     const w = Math.max(r.width, M.C), h = Math.max(r.height, M.R), l = r.left + r.width / 2 - w / 2; return { left: l, top: r.top, width: w, height: h, right: l + w, bottom: r.top + h }; },
   label(it) { const c = this.hub._config; if (it.kind === 'app') { const a0 = c.apps[it.i]; return (a0 && a0.kind === 'now_playing' ? hvAppName(a0) : a0 && a0.name) || 'App'; } if (it.kind === 'photo') return c.photo_label || 'Photos'; if (it.kind === 'cal') return c.calendar_title || 'Calendar';
-    if (it.kind === 'card') { const x = (c.home_cards || [])[it.i] || {}, ty = x.type === 'calendar' ? 'calendar' : 'weather'; return `${ty === 'calendar' ? 'Calendar' : 'Weather'} · ${hwSize(ty, x.size)[1]}`; }
+    if (it.kind === 'card') { const x = (c.home_cards || [])[it.i] || {}, ty = hwCardType(x.type); return `${hwCardName(ty)} · ${hwSize(ty, x.size)[1]}`; }
     const s = (c.side_cards || []).filter(x => x && x.type)[it.i] || ((this.hub._sideEls || [])[it.i] || {})._cfg || {}, st = s.entity && this.hub._hass && this.hub._hass.states[s.entity];
     return s.name || s.title || (st && st.attributes.friendly_name) || hvTileTypeName(s.type); },
   tick() { const h = this.hub; if (!h) return; if (!h.isConnected || h._sheetO) { if (!this.dirty) this.exit(false); else if (!this._lost) { this._lost = true; this.exit(true).then(ok => { this._lost = false; if (!ok && this.hub === h) this.exit(false); }); } return; }
@@ -5115,9 +5159,9 @@ const hvHubArr = { hub: null, orig: null, ctl: new Map(), timer: null, drag: nul
   merge(dom) { const c = this.hub._config, cur = hvHomeOrder(c, hvSideN(c)), on = new Set(dom); let k = 0; return cur.map(t => on.has(t) ? dom[k++] : t); },
   shift(tok, dir) { this.change(raw => { const c = this.hub._config, L = hvHomeOrder(c, hvSideN(c)), i = L.indexOf(tok), j = i + dir; if (i < 0 || j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; raw.home_layout = L; }); },
   // ---- sizes (cells: an app icon = 1 x 1)
-  sizes(it) { const c = this.hub._config; if (it.kind === 'card') { const x = (c.home_cards || [])[it.i] || {}; return HW_SIZES[x.type === 'calendar' ? 'calendar' : 'weather']; }
+  sizes(it) { const c = this.hub._config; if (it.kind === 'card') { const x = (c.home_cards || [])[it.i] || {}; return HW_SIZES[hwCardType(x.type)]; }
     if (it.kind === 'cal') return HW_SIZES.calendar; if (it.kind === 'photo' || it.kind === 'side') return [['square', 'Small', 2, 2], ['wide', 'Medium', 4, 2], ['big', 'Large', 4, 4]]; return []; },
-  sizeOf(it) { const c = this.hub._config; if (it.kind === 'card') { const x = (c.home_cards || [])[it.i] || {}; return hwSize(x.type === 'calendar' ? 'calendar' : 'weather', x.size)[0]; }
+  sizeOf(it) { const c = this.hub._config; if (it.kind === 'card') { const x = (c.home_cards || [])[it.i] || {}; return hwSize(hwCardType(x.type), x.size)[0]; }
     if (it.kind === 'cal') return hwCalSize(c.calendar_size); const u = it.kind === 'photo' ? (c.photo_size === 'big' ? 3 : c.photo_size === 'square' ? 1 : 2) : (hubTileSizes(c)[it.i] || 1); return u === 3 ? 'big' : u === 2 ? 'wide' : 'square'; },
   setSize(it, k) { if (this.sizeOf(it) === k) return; this.change(raw => {
     if (it.kind === 'card') { raw.home_cards = (raw.home_cards || []).map((x, j) => j === it.i ? Object.assign({}, x, { size: k }) : x); return; }
@@ -6201,11 +6245,11 @@ const HV_G4_CSS = `
 /* Portrait fill: header scrolls with the cards; the scrollport reaches the bottom safe area; the grid uses even 16 px side padding. Landscape is unchanged. */
 :host([g4][g4p]) .top{z-index:4}
 :host([g4][g4p]) .g4scroll{position:absolute;left:0;right:0;top:var(--g4st,0px);bottom:var(--g4sbb,0px);padding:0 var(--g4pad,16px) var(--g4sb,24px);box-sizing:border-box;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;z-index:1;touch-action:pan-y}
-:host([g4][g4p][hv-arr]) .g4scroll{padding-bottom:calc(var(--g4sb,24px) + 80px + env(safe-area-inset-bottom,0px))}
+:host([g4][g4p][hv-arr]) .g4scroll{bottom:0;padding-bottom:calc(var(--g4sb,24px) + 84px + env(safe-area-inset-bottom,0px))}
 :host([g4][g4p]) .g4scroll::-webkit-scrollbar{display:none}
 :host([g4][g4p]) .g4l{position:relative;left:auto;top:auto;right:auto;bottom:auto;width:auto;max-width:100%;margin:0 0 16px;z-index:1}
 :host([g4][g4p]) .apps.hg{position:relative;left:auto;top:auto;width:100%;max-width:100%;margin:0;box-sizing:border-box}
-:host([g4][g4p][g4sc]:not([hv-arr])) .apps.hg{max-height:none;overflow:visible;padding:0;margin:0}
+:host([g4][g4p][g4sc]) .apps.hg{max-height:none;overflow:visible;padding:0;margin:0}
 :host([g4][g4p]) .g4pp{display:none}
 :host([g4][g4p]) .g4t{margin-top:calc(10px * var(--g4s,1))}`;
 
@@ -6408,9 +6452,26 @@ const hvPreload = u => new Promise((ok, no) => { const im = new Image(); im.onlo
    thumbnail (memory + IndexedDB) so the gallery and a not-yet-loaded photo can be shown at once, the next time without downloading anything. */
 const HVL = (() => {
   const MAXC = 3, LRU_MAX = 9, Q = [], lru = new Map(), jobs = new Map(), TH = new Map(); let act = 0, seq = 0, dbp = null;
-  const pump = () => { while (act < MAXC && Q.length) { Q.sort((a, b) => a.p - b.p || a.n - b.n); Q.shift().run(); } };
-  const db = () => dbp || (dbp = new Promise(ok => { try { const r = indexedDB.open('hv-photo-thumbs', 1); r.onupgradeneeded = () => r.result.createObjectStore('t'); r.onsuccess = () => ok(r.result); r.onerror = r.onblocked = () => ok(null); } catch (e) { ok(null); } }));
-  const idb = async (mode, fn) => { const d = await db(); if (!d) return null; return new Promise(ok => { try { const tx = d.transaction('t', mode), rq = fn(tx.objectStore('t')); tx.oncomplete = () => ok(rq && rq.result); tx.onerror = tx.onabort = () => ok(null); } catch (e) { ok(null); } }); };
+  const pump = () => {
+    while (Q.length) {
+      Q.sort((a, b) => a.p - b.p || a.n - b.n);
+      if (act >= MAXC && !(Q[0].p === 0 && act < MAXC + 2)) break;
+      Q.shift().run();
+    }
+  };
+  const db = () => dbp || (dbp = new Promise(ok => {
+    let fin = false; const done = v => { if (fin) return; fin = true; clearTimeout(t); ok(v); };
+    const t = setTimeout(() => done(null), 1500);
+    try { const r = indexedDB.open('hv-photo-thumbs', 1); r.onupgradeneeded = () => r.result.createObjectStore('t'); r.onsuccess = () => done(r.result); r.onerror = r.onblocked = () => done(null); } catch (e) { done(null); }
+  }));
+  const idb = async (mode, fn) => {
+    const d = await db(); if (!d) return null;
+    return new Promise(ok => {
+      let fin = false; const done = v => { if (fin) return; fin = true; clearTimeout(t); ok(v); };
+      const t = setTimeout(() => done(null), 1500);
+      try { const tx = d.transaction('t', mode), rq = fn(tx.objectStore('t')); tx.oncomplete = () => done(rq && rq.result); tx.onerror = tx.onabort = () => done(null); } catch (e) { done(null); }
+    });
+  };
   const thumb = async id => { if (TH.has(id)) return TH.get(id); const b = await idb('readonly', s => s.get(id));
     if (b && b.blob) { const u = URL.createObjectURL(b.blob); if (!TH.has(id)) TH.set(id, u); return TH.get(id); } return null; };
   const idle = f => { try { if (window.requestIdleCallback) return requestIdleCallback(f, { timeout: 4000 }); } catch (e) { /* fall through */ } return setTimeout(f, 600); };
@@ -6427,9 +6488,9 @@ const HVL = (() => {
     j.pr = new Promise((ok, no) => { j.no = no;
       j.run = () => { j.started = true; act++; const im = new Image(); let fin = false;
         const end = (err, v) => { if (fin) return; fin = true; clearTimeout(tm); act--; jobs.delete(url); if (err) no(err); else ok(v); pump(); };
-        const tm = setTimeout(() => { im.src = ''; end(new Error('timeout')); }, 90000);
+        const tm = setTimeout(() => { im.onload = im.onerror = null; im.src = ''; end(new Error('timeout')); }, 15000);
         im.decoding = 'async'; im.onerror = () => end(new Error('load'));
-        im.onload = async () => { try { if (im.decode) await im.decode(); } catch (e) { /* still usable */ }
+        im.onload = async () => { try { if (im.decode) await Promise.race([im.decode(), new Promise(r => setTimeout(r, 2000))]); } catch (e) { /* still usable */ }
           if (j.keep) keep(url, im); if (j.id) { if (j.keep) idle(() => makeThumb(j.id, im)); else await makeThumb(j.id, im); } end(null, im); };
         im.src = url; }; });
     j.pr.catch(() => {}); j.pr.cancel = () => { if (!j.started && j.p >= 5 && Q.includes(j)) { Q.splice(Q.indexOf(j), 1); jobs.delete(url); j.no(new Error('cancelled')); } };
@@ -8843,9 +8904,9 @@ const HV_SET_PAGES = [
     sec: [{ h: 'Photos', f: ['photo_source_mode', 'photo_source', 'photo_interval', 'photo_order'] }, { f: ['@wpnote'] },
       { h: 'Photos tile', f: ['photo_tap', 'photo_label', 'photo_viewer_nav', 'photo_viewer_swipe', 'photo_viewer_add', 'photo_gallery_upload', 'photo_viewer_pause'] }] },
   { id: 'screensaver', t: 'Wallpaper', i: 'mdi:wallpaper', c: '#5856d6', g: 1, d: 'The screensaver (Outer) and the Home Screen background behind the apps (Inner), and how the screensaver starts.', // id kept for links
-    sec: [{ bare: true, f: ['@wallpair'] }, { f: ['swipe_screensaver', 'ss_hold'] }, { f: ['@wallpanel'] }, { h: 'Home Screen background', f: ['photo_backdrop', 'bg_freeze', 'wallpaper', 'dim'] }] }, // the style carousel + its colours (screensaver_style / screensaver_colors)
+    sec: [{ bare: true, f: ['@wallpair'] }, { f: ['profile_sync_wallpaper'] }, { f: ['swipe_screensaver', 'ss_hold'] }, { f: ['@wallpanel'] }, { h: 'Home Screen background', f: ['photo_backdrop', 'bg_freeze', 'wallpaper', 'dim'] }] }, // the style carousel + its colours (screensaver_style / screensaver_colors)
   { id: 'faces', t: 'Faces', i: 'mdi:clock-time-four-outline', c: '#5e5ce6', g: 1, d: 'Face Schedule: which screensaver face shows in the morning, day, evening and night, and the Nightstand when the room is dark.',
-    sec: [{ bare: true, f: ['@facesched'] }] },
+    sec: [{ f: ['profile_sync_wallpaper'] }, { bare: true, f: ['@facesched'] }] },
   { id: 'gestures', t: 'Gestures', i: 'mdi:gesture-swipe', c: '#34c759', g: 1, d: 'Swipes on the Home Screen.',
     sec: [{ f: ['swipe_open_home', 'swipe_page'] }, { f: ['edge_sidebar', 'block_pull_refresh'] }] },
   { id: 'activitybar', t: 'Activity Bar', i: 'mdi:card-text-outline', svg: HV_BATT_IC.abar, c: '#30b0c7', g: 1, own: true, d: 'Choose which activities can appear on the Home Screen, and which devices can show a charging bar.',
@@ -10187,6 +10248,16 @@ const hvBgLevel = c => { c = c || {}; const l = Number(c.bg_blur_level); if (c.b
    No profiles = exactly as before. */
 const HV_PROF_ID_KEYS = ['name', 'person', 'ring_color', 'avatar'];
 const HV_PROF_LAY_KEYS = ['media_hidden', 'apps', 'home_cards', 'home_layout', 'home_places', 'side_cards', 'side_tiles', 'side_sizes', 'show_homie', 'show_calendar', 'photo_size', 'calendar_size', 'calendar_entities'];
+const HV_PROF_BG_KEYS = ['wallpaper', 'bg_blur_level', 'photo_backdrop', 'bg_freeze', 'dim', 'screensaver_style', 'screensaver_colors', 'screensaver_faces', 'screensaver_face_index', 'screensaver_faces_stash', 'screensaver_schedule'];
+const hvProfLayKeys = c => (c && c.profile_sync_wallpaper === true) ? HV_PROF_LAY_KEYS.concat(HV_PROF_BG_KEYS) : HV_PROF_LAY_KEYS;
+const hvProfSnapVal = (c, k) => {
+  if (c && c[k] !== undefined) return JSON.parse(JSON.stringify(c[k]));
+  if (k === 'apps') return JSON.parse(JSON.stringify(HUB_APPS));
+  if (k === 'home_cards' || k === 'side_cards' || k === 'side_tiles' || k === 'media_hidden') return [];
+  if (k === 'show_homie') return false;
+  if (k === 'show_calendar') return true;
+  return undefined;
+};
 const HV_PROF_RINGS = ['#a99df2', '#ff9db0', '#c7c7cc', '#64d2ff', '#7ed98a', '#ffc46b', '#ff8a80', '#d29bff'];
 const HV_PROF_LS = 'nothomeview-profile', HV_PROF_AUTO_LS = 'nothomeview-profile-auto';
 const hvProfIdOf = (p, i) => String((p && (p.id || p.name)) || 'profile-' + (i + 1)).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'profile-' + (i + 1);
@@ -10207,21 +10278,35 @@ const hvProfMain = (c, p) => !p || p._i === hvProfList(c)[0]._i;
 const hvProfAutoOn = c => { const v = hvProfLs(HV_PROF_AUTO_LS); return v != null ? v === '1' : !!(c && c.profile_auto === true); };
 // the options to draw (and to arrange / edit in Settings) with: the card's own, the profile's name / person / ring / picture and, for any
 // but the first profile, its own Home Screen
-function hvProfFlat(c, p) { if (!c) return c; if (p === undefined) p = hvProfCur(c); if (!p) return c; const o = Object.assign({}, c);
+function hvProfFlat(c, p) { if (!c) return c; if (p === undefined) p = hvProfCur(c); if (!p) return c; const o = Object.assign({}, c), LK = hvProfLayKeys(c);
   for (const k of HV_PROF_ID_KEYS) if (p[k] != null && p[k] !== '') o[k] = p[k];
-  if (!hvProfMain(c, p)) for (const k of HV_PROF_LAY_KEYS) if (p[k] !== undefined) o[k] = p[k];
+  if (!hvProfMain(c, p)) for (const k of LK) if (p[k] !== undefined) o[k] = p[k];
   return o; }
 // the other way: a changed Home Screen (flat) written back where it belongs (the profile's own, or the card's for the first profile)
-function hvProfFold(c, flat, p) { if (p === undefined) p = hvProfCur(c); if (!p) return flat; const out = JSON.parse(JSON.stringify(c)), main = hvProfMain(c, p);
+// Items 9 & 10: when editing the first (main) profile's layout/apps/cards, snapshot the pre-edit value onto any other profile that still
+// inherits that key so adding, deleting, moving or resizing on Profile 1 never leaks into other profiles.
+function hvProfFold(c, flat, p) { if (p === undefined) p = hvProfCur(c); if (!p) return flat; const out = JSON.parse(JSON.stringify(c)), main = hvProfMain(c, p), LK = hvProfLayKeys(flat && flat.profile_sync_wallpaper !== undefined ? flat : c);
   const tgt = main ? out : out.profiles[p._i], cl = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
-  for (const k of Object.keys(flat)) if (k !== 'profiles' && !HV_PROF_ID_KEYS.includes(k) && (main || !HV_PROF_LAY_KEYS.includes(k))) out[k] = cl(flat[k]);
-  for (const k of Object.keys(out)) if (k !== 'profiles' && !HV_PROF_ID_KEYS.includes(k) && (main || !HV_PROF_LAY_KEYS.includes(k)) && !(k in flat)) delete out[k];
-  if (!main) for (const k of HV_PROF_LAY_KEYS) { if (flat[k] === undefined) delete tgt[k]; else tgt[k] = cl(flat[k]); }
+  if (main && Array.isArray(out.profiles)) {
+    for (const k of LK) {
+      if (JSON.stringify(flat[k]) !== JSON.stringify(c[k])) {
+        for (let i = 0; i < out.profiles.length; i++) {
+          const op = out.profiles[i];
+          if (!op || i === p._i || op[k] !== undefined) continue;
+          const sv = hvProfSnapVal(c, k);
+          if (sv !== undefined) op[k] = sv;
+        }
+      }
+    }
+  }
+  for (const k of Object.keys(flat)) if (k !== 'profiles' && !HV_PROF_ID_KEYS.includes(k) && (main || !LK.includes(k))) out[k] = cl(flat[k]);
+  for (const k of Object.keys(out)) if (k !== 'profiles' && !HV_PROF_ID_KEYS.includes(k) && (main || !LK.includes(k)) && !(k in flat)) delete out[k];
+  if (!main) for (const k of LK) { if (flat[k] === undefined) delete tgt[k]; else tgt[k] = cl(flat[k]); }
   return out; }
 // Settings: one option changed, in the profile's own options where it is one of them
-function hvProfSet(node, k, v) { const p = hvProfCur(node);
+function hvProfSet(node, k, v) { const p = hvProfCur(node), LK = hvProfLayKeys(node);
   if (p && HV_PROF_ID_KEYS.includes(k)) { const e = node.profiles[p._i], n = hvSetNorm(k, v); if (n === undefined) delete e[k]; else e[k] = n; return node; }
-  if (!p || hvProfMain(node, p) || !HV_PROF_LAY_KEYS.includes(k)) return hvSetApply(node, k, v);
+  if (!p || !LK.includes(k)) return hvSetApply(node, k, v);
   const f = JSON.parse(JSON.stringify(hvProfFlat(node, p))); hvSetApply(f, k, v); const out = hvProfFold(node, f, p);
   for (const x of Object.keys(node)) delete node[x]; Object.assign(node, out); return node; }
 // Guest: no locks, garage or cameras on the Home Screen (apps and tiles; the layout's places follow the shorter lists)
@@ -10294,7 +10379,10 @@ function hvProfPop(hub) { const sr = hub.shadowRoot, av = sr.querySelector('.av'
   Object.assign(p.style, { left: left + 'px', top: Math.round(r.bottom + 14) + 'px' }); p.style.setProperty('--ar', Math.max(18, Math.round(left + w - (r.left + r.width / 2) - 10)) + 'px');
   const f = p.querySelector('.pr.on') || p.querySelector('.pr'); if (f) try { f.focus({ preventScroll: true }); } catch (e) {} }
 // every Home Screen on the page redraws for the profile now chosen on this device
-const hvProfRefresh = () => { for (const h of HV_HUBS) if (h._hvRaw && h._config) { try { h._sig = null; h.setConfig(h._hvRaw); } catch (e) {} } };
+const hvProfRefresh = () => {
+  for (const h of HV_HUBS) if (h._hvRaw && h._config) { try { h._sig = null; h.setConfig(h._hvRaw); if (h._bgMode) h._bgMode(); } catch (e) {} }
+  try { if (typeof hvSsOv !== 'undefined') hvSsOv.tick(true); } catch (e) {}
+};
 // ---- Settings › Profiles
 const HV_PROF_SET_CSS = `:host{display:block}.g{background:var(--card,#fff);border-radius:14px;overflow:hidden;margin:0 0 22px}
 .h{font-size:13px;color:var(--t2,rgba(60,60,67,.6));text-transform:uppercase;letter-spacing:.02em;margin:0 16px 7px}.ft{font-size:13px;color:var(--t2,rgba(60,60,67,.6));margin:-14px 16px 22px;line-height:1.35}
@@ -10358,7 +10446,7 @@ class HVHubCard extends HTMLElement {
   constructor() { super(); this.attachShadow({ mode: 'open' }); this._layer = 0; }
   static get defaults() { return { theme: HV_THEME_DEFAULT, person: '', morning_start: 5, afternoon_start: 12, evening_start: 17, greeting_morning: 'Good morning', greeting_afternoon: 'Good afternoon',
     greeting_evening: 'Good evening', photo_source_mode: 'media', photo_album_url: '', photo_source: '', photo_interval: 25, photo_order: 'random', blur: 32, dim: 0.32, bg_blur_level: 3, photo_backdrop: true, bg_freeze: true, photo_tap: 'viewer', photo_viewer_nav: true, photo_viewer_swipe: true, photo_viewer_add: true, photo_gallery_upload: true, photo_viewer_pause: true, photo_label: 'Photos', photo_max_aspect: 2.6,
-    home_style: 'grid4', appearance_home: true, theme_switch: 'sun', theme_day_at: '07:00', theme_night_at: '19:00', tile_day: 'white', tile_night: 'graphite', accent: 'purple', bold_numbers: true, text_size: 'default', reduce_transparency: false, show_calendar: true, calendar_size: 'full', calendar_layout: 'wide', calendar_columns: 3, calendar_days: 7, calendar_title: 'Calendar', calendar_min_height: 240, max_icon: 140, edge_sidebar: true, ss_hold: true, weather_entity: '', photo_size: 'wide', side_portrait: 'below', side_sizes: '', row_units: 3, block_pull_refresh: true, calendar_rows: 'auto', swipe_screensaver: 'auto', swipe_open_home: false, show_homie: false, full_height_popups: true, popup_edit: true, assistant_enabled: false, assistant_pipeline: 'preferred', assistant_theme: 'same', assistant_button: true, assistant_speak: true, assistant_auto_listen: true, assistant_orb: true, assistant_face: 'orb', assistant_continue: true, assistant_silence_timeout: 5, assistant_end_of_speech_pause: 2, assistant_history_retention: 'forever', assistant_dismiss_phrases: "thank you, thanks, thanks jarvis, thank you jarvis, thanks homey, thank you homey, thanks homie, thank you homie, goodbye, bye, good bye, that's all, that's it, never mind, nevermind, stop, cancel, no thanks, I'm done", assistant_quiet_volume_below: 5, assistant_quiet_start: '23:30', assistant_quiet_end: '10:00', timer_sound: true }; }
+    home_style: 'grid4', appearance_home: true, theme_switch: 'sun', theme_day_at: '07:00', theme_night_at: '19:00', tile_day: 'white', tile_night: 'graphite', accent: 'purple', bold_numbers: true, text_size: 'default', reduce_transparency: false, show_calendar: true, calendar_size: 'full', calendar_layout: 'wide', calendar_columns: 3, calendar_days: 7, calendar_title: 'Calendar', calendar_min_height: 240, max_icon: 140, edge_sidebar: true, ss_hold: true, weather_entity: '', photo_size: 'wide', side_portrait: 'below', side_sizes: '', row_units: 3, block_pull_refresh: true, calendar_rows: 'auto', swipe_screensaver: 'auto', swipe_open_home: false, profile_sync_wallpaper: false, show_homie: false, full_height_popups: true, popup_edit: true, assistant_enabled: false, assistant_pipeline: 'preferred', assistant_theme: 'same', assistant_button: true, assistant_speak: true, assistant_auto_listen: true, assistant_orb: true, assistant_face: 'orb', assistant_continue: true, assistant_silence_timeout: 5, assistant_end_of_speech_pause: 2, assistant_history_retention: 'forever', assistant_dismiss_phrases: "thank you, thanks, thanks jarvis, thank you jarvis, thanks homey, thank you homey, thanks homie, thank you homie, goodbye, bye, good bye, that's all, that's it, never mind, nevermind, stop, cancel, no thanks, I'm done", assistant_quiet_volume_below: 5, assistant_quiet_start: '23:30', assistant_quiet_end: '10:00', timer_sound: true }; }
   static getStubConfig(hass) { return { apps: HUB_APPS.map(a => Object.assign({}, a)), calendar_entities: Object.keys((hass && hass.states) || {}).filter(k => k.startsWith('calendar.')).slice(0, 3) }; }
   static getConfigElement() { return document.createElement('homeview-hub-card-editor'); }
   setConfig(c) { if (!c) throw new Error('Invalid configuration'); this._hvRaw = c; this._prof = hvProfCur(c); if (this._prof) c = hvProfEff(c, this._prof); const old = this._config, nc = Object.assign({}, HVHubCard.defaults, c);
@@ -10384,7 +10472,70 @@ class HVHubCard extends HTMLElement {
     hvPTR.set(this, on && (this._config || {}).block_pull_refresh !== false); this._ssBind(on); }
   getCardSize() { return 12; }
   getGridOptions() { return { columns: 'full', rows: 'auto', min_columns: 12 }; }
-  connectedCallback() { HV_HUBS.add(this); setTimeout(hvWwSync, 0);
+  _maybeShowWelcomeGuide() {
+    const c = this._config;
+    if (!c || c.show_welcome_guide !== true || this._edit || !this.isConnected || hvInDialog(this) || this._sheetO) return;
+    if (typeof hvSsVisible === 'function' && hvSsVisible()) return;
+    const key = 'hvWelcomeSeen:' + this._dash();
+    try { if (localStorage.getItem(key)) return; } catch (e) {}
+    if (document.querySelector('homeview-welcome-guide')) return;
+    const host = document.createElement('homeview-welcome-guide');
+    const sr = host.attachShadow({ mode: 'open' });
+    const day = this.hasAttribute('hv-day');
+    const items = [
+      ['mdi:apps', '#0a84ff', 'Add Apps', 'Long-press anywhere on the Home Screen, then tap Add App to add pages or external apps.'],
+      ['mdi:widgets-outline', '#5e5ce6', 'Add Widgets', 'Long-press the Home Screen and tap Add Card to add Weather, Calendar, Reminders, or device tiles.'],
+      ['mdi:microphone', '#bf5af2', 'Assistant', 'Tap the microphone button on the Home Screen, or turn it on in Settings › Assistant & timer.'],
+      ['mdi:cog-outline', '#8e8e93', 'Settings', 'Tap the Settings app on the Home Screen to customize wallpapers, screensavers, themes and devices.'],
+      ['mdi:account-circle-outline', '#ff6f91', 'User Profiles', 'Tap your avatar in the top-right corner to switch profiles, or set them up in Settings › Profiles.']
+    ];
+    sr.innerHTML = `<style>
+:host{position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;font-family:${FONT};-webkit-font-smoothing:antialiased}
+.scr{position:fixed;inset:0;background:rgba(0,0,0,.48);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);opacity:0;transition:opacity .22s ease}
+:host(.in) .scr{opacity:1}
+.cd{position:relative;width:min(460px,100%);max-height:min(86vh,640px);overflow-y:auto;padding:26px 24px 22px;border-radius:28px;box-sizing:border-box;
+ background:${day ? 'rgba(255,255,255,.94)' : 'rgba(28,28,32,.92)'};color:${day ? '#1c1c1e' : '#f5f5f7'};
+ box-shadow:0 28px 80px rgba(0,0,0,.45),inset 0 0 0 1px ${day ? 'rgba(60,60,67,.1)' : 'rgba(255,255,255,.14)'};
+ backdrop-filter:blur(32px) saturate(1.4);-webkit-backdrop-filter:blur(32px) saturate(1.4);
+ opacity:0;transform:scale(.95) translateY(8px);transition:opacity .24s ease,transform .28s cubic-bezier(.2,.9,.3,1)}
+:host(.in) .cd{opacity:1;transform:none}
+.x{all:unset;position:absolute;top:16px;right:16px;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;
+ background:${day ? 'rgba(60,60,67,.1)' : 'rgba(255,255,255,.12)'};color:inherit}
+h2{margin:0 36px 4px 0;font-size:24px;font-weight:700;letter-spacing:-.02em}
+.sub{margin:0 0 18px;font-size:14px;color:${day ? 'rgba(60,60,67,.7)' : 'rgba(235,235,245,.68)'};line-height:1.4}
+.ls{display:flex;flex-direction:column;gap:12px;margin:0 0 22px}
+.row{display:flex;align-items:flex-start;gap:12px}
+.ic{flex:none;width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;color:#fff;margin-top:1px}
+.ic ha-icon{--mdc-icon-size:20px;display:flex}
+.tx b{display:block;font-size:15px;font-weight:600;margin-bottom:2px}
+.tx span{display:block;font-size:13.5px;line-height:1.35;color:${day ? 'rgba(60,60,67,.75)' : 'rgba(235,235,245,.72)'}}
+.go{all:unset;box-sizing:border-box;width:100%;height:48px;border-radius:16px;display:flex;align-items:center;justify-content:center;cursor:pointer;
+ font-size:16px;font-weight:600;color:#fff;background:linear-gradient(150deg,#7f6bff,#4d3ad6);box-shadow:0 8px 22px rgba(77,58,214,.35)}
+.go:active{transform:scale(.98)}
+</style>
+<div class="scr"></div>
+<div class="cd" role="dialog" aria-modal="true" aria-labelledby="wg-t">
+  <button class="x" type="button" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button>
+  <h2 id="wg-t">Welcome to NotHomeView</h2>
+  <p class="sub">Here’s a quick guide to customizing your new Home Screen:</p>
+  <div class="ls">${items.map(([ic, bg, t, d]) => `<div class="row"><span class="ic" style="background:${bg}"><ha-icon icon="${ic}"></ha-icon></span><div class="tx"><b>${esc(t)}</b><span>${esc(d)}</span></div></div>`).join('')}</div>
+  <button class="go" type="button">Got it</button>
+</div>`;
+    const done = () => {
+      try { localStorage.setItem(key, '1'); } catch (e) {}
+      removeEventListener('keydown', onKey, true);
+      host.classList.remove('in');
+      setTimeout(() => host.remove(), 260);
+    };
+    const onKey = e => { if (e.key === 'Escape' && host.isConnected) { e.preventDefault(); e.stopPropagation(); done(); } };
+    sr.querySelector('.go').addEventListener('click', done);
+    sr.querySelector('.x').addEventListener('click', done);
+    sr.querySelector('.scr').addEventListener('click', done);
+    addEventListener('keydown', onKey, true);
+    document.body.appendChild(host);
+    requestAnimationFrame(() => requestAnimationFrame(() => host.classList.add('in')));
+  }
+  connectedCallback() { HV_HUBS.add(this); setTimeout(hvWwSync, 0); clearTimeout(this._wgT); this._wgT = setTimeout(() => this._maybeShowWelcomeGuide(), 500);
     if (!this._bound) this._bound = () => this._layout();
     addEventListener('resize', this._bound); addEventListener('orientationchange', this._bound); addEventListener('hv-layout', this._bound); if (window.visualViewport) visualViewport.addEventListener('resize', this._bound);
     if (window.ResizeObserver && !this._ro) { this._ro = new ResizeObserver(() => this._layout()); this._ro.observe(this); }
@@ -10452,7 +10603,7 @@ class HVHubCard extends HTMLElement {
     if (!this._hsH) { let g = null;
       const ok = () => { const w = ssWallpanel(); return this.isConnected && !!this._config && !this._edit && !this._sheetO && !this._galO && !this._assistO && !this._fs && hvHubArr.hub !== this && !window.__hvCalOpen
         && !hvFhBusy() && !hvDialogOpen() && !hvEdOpen() && !hvSsHome.g && !this.hasAttribute('contained') && this.getClientRects().length > 0 && !(w && hvSsOv.showing(w)); };
-      const ts = e => { g = null; if (e.touches.length !== 1 || hvInUi(e) || !ok()) return; const t = e.touches[0], p = e.composedPath ? e.composedPath() : []; if (t.clientX <= 36 || !p.includes(this)) return;
+      const ts = e => { g = null; if (e.touches.length !== 1 || hvInUi(e) || !ok()) return; const t = e.touches[0], p = e.composedPath ? e.composedPath() : []; if (t.clientX <= 36 + this._px('env(safe-area-inset-left, 0px)') || !p.includes(this)) return;
         g = { x: t.clientX, y: t.clientY, t: Date.now(), block: p.some(n => n instanceof Element && n !== this && n.scrollWidth > n.clientWidth + 2 && n.scrollLeft > 2 && /(auto|scroll)/.test(getComputedStyle(n).overflowX)) }; };
       const te = e => { if (!g) return; const s = g; g = null; const t = e.changedTouches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
         if (s.block || dx < 80 || Math.abs(dy) > dx * 0.6 || Date.now() - s.t > 900 || !ok()) return; this._openHome(); };
@@ -10608,9 +10759,9 @@ class HVHubCard extends HTMLElement {
   _edgeBind(on) {
     if (!this._edgeH) { let st = null;
       const ts = e => { st = null; if ((this._config || {}).edge_sidebar === false || this._edit || !this.isConnected || e.touches.length !== 1 || hvPathHas(e, HV_UI_RX_EDGE) || hvEdOpen()) return; // 2.0.1: the Activity Bar at the left edge no longer blocks the edge swipe
-        const t = e.touches[0]; if (t.clientX <= 24) st = { x: t.clientX, y: t.clientY, done: false }; };
+        const t = e.touches[0]; if (t.clientX <= 36 + this._px('env(safe-area-inset-left, 0px)')) st = { x: t.clientX, y: t.clientY, done: false }; };
       const tm = e => { if (!st) return; const t = e.touches[0], dx = t.clientX - st.x, dy = t.clientY - st.y; if (e.cancelable) e.preventDefault();
-        if (!st.done && dx > 36 && Math.abs(dy) < dx) { st.done = true; hvEdgeSidebar(this, this._hass); }
+        if (!st.done && dx > 28 && Math.abs(dy) < dx * 1.1) { st.done = true; hvEdgeSidebar(this, this._hass); }
         else if (!st.done && Math.abs(dy) > 60) st = null; };
       const te = () => { st = null; };
       this._edgeH = [['touchstart', ts, { capture: true, passive: true }], ['touchmove', tm, { capture: true, passive: false }], ['touchend', te, true], ['touchcancel', te, true]]; }
@@ -10758,7 +10909,7 @@ class HVHubCard extends HTMLElement {
   _hwMk(key) { const M = this._hwM || (this._hwM = new Map()); let el = M.get(key); if (el) return el;
     el = document.createElement('div'); el.className = 'tile hw'; el.setAttribute('role', 'button'); el.tabIndex = 0; el.innerHTML = '<div class="hwi"></div>';
     const open = ev => { ev.stopPropagation(); if (this._edit || hvHubArr.hub === this || this._sheetO) return; const cfg = el._cfg || {};
-      if (cfg.type === 'weather') this._openWeather(hwWxId(this) || undefined); else hvOpenCalApp(this, (this._config.apps || []).find(a => a.kind === 'calendar')); };
+      if (cfg.type === 'weather') this._openWeather(hwWxId(this) || undefined); else if (cfg.type === 'reminders') hvOpenReminders(this, (this._config.apps || []).find(a => a.kind === 'reminders')); else hvOpenCalApp(this, (this._config.apps || []).find(a => a.kind === 'calendar')); };
     el.addEventListener('click', open); el.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(ev); } });
     M.set(key, el); return el; }
   _layoutGrid(o) { const c = this._config, ap = this._w.querySelector('.apps'); if (!ap) return; const { px, pt, pb, H, Wc, gap, set } = o;
@@ -10777,11 +10928,11 @@ class HVHubCard extends HTMLElement {
     for (const t of toks) { const m = /^([a-z]+)(?::(\d+))?$/.exec(t), k = m[1], i = Number(m[2] || 0); let el = null;
       if (k === 'a') el = appAt.get(i) || null; else if (k === 'p') el = phw; else if (k === 's') el = (this._sideEls || [])[i];
       else if (k === 'cal') { el = this._hwMk('cal'); el._cfg = { type: 'calendar', size: hwCalSize(c.calendar_size) }; }
-      else if (k === 'w') { const x = (c.home_cards || [])[i]; if (x) { el = this._hwMk('w:' + i); el._cfg = { type: x.type === 'calendar' ? 'calendar' : 'weather', size: hwSize(x.type === 'calendar' ? 'calendar' : 'weather', x.size)[0] }; } }
+      else if (k === 'w') { const x = (c.home_cards || [])[i]; if (x) { const ty = hwCardType(x.type); el = this._hwMk('w:' + i); el._cfg = { type: ty, size: hwSize(ty, x.size)[0] }; } }
       if (!el) continue; const [w, h] = cells(t); el._hvTok = t; el._hvCells = [w, h]; map.set(t, el); els.push(el);
       const at = usePl && pl[t] ? pl[t] : packed[toks.indexOf(t)];
       if (usePl && at) hvGridPlace(el, at, [w, h]); else { el.style.gridColumn = `span ${w}`; el.style.gridRow = `span ${h}`; }
-      if (el._cfg && el.classList.contains('hw')) { el.dataset.ty = el._cfg.type; el.dataset.sz = el._cfg.size; el.setAttribute('aria-label', el._cfg.type === 'weather' ? 'Weather' : 'Calendar'); live.add(el); } }
+      if (el._cfg && el.classList.contains('hw')) { el.dataset.ty = el._cfg.type; el.dataset.sz = el._cfg.size; el.setAttribute('aria-label', hwCardName(el._cfg.type)); live.add(el); } }
     if (this._hwM) for (const [k, el] of [...this._hwM]) if (!live.has(el)) { el.remove(); this._hwM.delete(k); }
     if (!(hvHubArr.drag && hvHubArr.hub === this)) hvOrder(ap, els); // a drag in progress owns the order until it drops
     else if (dragPl) { const d = hvHubArr.drag; if (d.ph && dragPl[d.tok]) hvGridPlace(d.ph, dragPl[d.tok], d.g._hvCells || [1, 1]); }
@@ -11204,7 +11355,7 @@ class HVHubCard extends HTMLElement {
   async _url(id) { if (!/^media-source:\/\//.test(id)) return id.replace('${timestamp}', Date.now());
     const C = window.__hvPhotoUrl || (window.__hvPhotoUrl = {}), x = C[id]; if (x && Date.now() - x.t < 30 * 6e4) return x.u;
     const P = window.__hvPhotoUrlP || (window.__hvPhotoUrlP = {}); if (P[id]) return P[id];
-    return (P[id] = (async () => { try { const r = await this._hass.callWS({ type: 'media_source/resolve_media', media_content_id: id, expires: 3600 }); const u = this._hass.hassUrl ? this._hass.hassUrl(r.url) : r.url; C[id] = { t: Date.now(), u }; return u; } finally { delete P[id]; } })()); }
+    return (P[id] = (async () => { try { const r = await Promise.race([this._hass.callWS({ type: 'media_source/resolve_media', media_content_id: id, expires: 3600 }), new Promise((_, no) => setTimeout(() => no(new Error('resolve timeout')), 10000))]); const u = this._hass.hassUrl ? this._hass.hassUrl(r.url) : r.url; C[id] = { t: Date.now(), u }; return u; } finally { delete P[id]; } })()); }
   // viewer open: the next 2 and previous 2 photos are resolved, downloaded and decoded ahead (priority 1-4, in the direction of travel first); the rest of the folder's links are resolved once in the background
   _prefetch(p, dir) { const ids = this._ids || [], n = ids.length; if (n < 2 || !this._hass || document.hidden) return; const d = dir < 0 ? -1 : 1, keepU = new Set(), at = o => ids[(((p + o) % n) + n) % n];
     const cur = this._cur; if (cur) keepU.add(cur);
@@ -11329,31 +11480,58 @@ class HVHubCard extends HTMLElement {
     const key = k => { if (!hub._pv || hub._galO) return; if (nav && k.key === 'ArrowLeft') go(-1); else if (nav && k.key === 'ArrowRight') go(1); };
     addEventListener('keydown', key); hub._pv.dispose = () => removeEventListener('keydown', key);
     if (swipe) { let g = null;
-      stage.addEventListener('touchstart', e => { g = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, on: false, dx: 0 } : null; }, { passive: true });
-      stage.addEventListener('touchmove', e => { if (!g) return; const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
+      const resetL = el => { if (el) { el.style.transition = ''; el.style.transform = ''; } };
+      stage.addEventListener('touchstart', e => { if (g && g.el) resetL(g.el); g = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, on: false, dx: 0, el: L[cur] } : null; }, { passive: true });
+      stage.addEventListener('touchmove', e => { if (!g || !e.touches[0]) return; const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
         if (!g.on) { if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.3) g.on = true; else return; }
-        g.dx = dx; const el = L[cur]; el.style.transition = 'none'; el.style.transform = `translateX(${(dx * 0.7).toFixed(0)}px)`; }, { passive: true });
-      const end = () => { if (!g) return; const s0 = g; g = null; if (!s0.on) return; const el = L[cur], W = stage.clientWidth || 400;
-        el.style.transition = ''; el.style.transform = '';
+        g.dx = dx; const el = g.el || L[cur]; el.style.transition = 'none'; el.style.transform = `translateX(${(dx * 0.7).toFixed(0)}px)`; }, { passive: true });
+      const end = () => { if (!g) return; const s0 = g; g = null; resetL(s0.el); resetL(L[cur]); if (!s0.on) return; const W = stage.clientWidth || 400;
         if (Math.abs(s0.dx) > Math.min(90, W * 0.18)) go(s0.dx < 0 ? 1 : -1); };
       stage.addEventListener('touchend', end); stage.addEventListener('touchcancel', end); }
     if (hub._cur) show(hub._cur, 0); else refresh();
     if (hub._ids && hub._pos >= 0) hub._prefetch(hub._pos, 1);
     return { set hass(h) {} }; }
-  // step through the list (Previous / Next, swipes): the tile, the page backdrop and the viewer all follow
-  async _go(d) { this._goQ = (this._goQ || 0) + d; if (this._going) return; this._going = true;
-    const tb = setTimeout(() => { if (this._pv) this._pv.busy(true); }, 250); // a slow photo (big file over a slow link): show a spinner
-    try { if (!this._ids && this._hass) await this._loadPhotos();
-      while (this._goQ) { const q = this._goQ; this._goQ = 0; await this._showPos(this._pos + q, Math.sign(q)); } } finally { clearTimeout(tb); if (this._pv) this._pv.busy(false); this._going = false; this._goQ = 0; } }
-  async _showPos(pos, dir) { const n = (this._ids || []).length; if (!n) return false;
-    for (let k = 0; k < Math.min(n, 5); k++) { const p = (((pos + k * dir) % n) + n) % n, id = this._ids[p]; let low = false;
-      try { const u0 = this._urlPeek(id);
-        if (!(u0 && HVL.has(u0)) && this._pv) { this._pos = p; const th = HVL.thumbSync(id) || await HVL.thumb(id); // not loaded yet: the counter moves now, and a small version shows at once
-          if (th && this._pv && !this._goQ) { this._pv.show(th, dir); low = true; } else if (this._pv) this._pv.refresh(); }
-        const u = await this._url(id); await HVL.load(u, 0, id); this._pos = p;
-        if (this._goQ) { this._prefetch(p, dir); return true; } // tapped again meanwhile: go straight on, don't paint this one
-        this._curId = id; this._cur = u; this._layer = 1 - this._layer; this._paintPhoto(false, low ? 0 : dir); this._prefetch(p, dir); return true; } catch (e) { /* skip an unreadable picture */ } }
-    return false; }
+  // step through the list (Previous / Next, swipes): non-blocking generation counter so a slow/stalled photo can never freeze navigation
+  async _go(d) {
+    const gen = (this._goGen = (this._goGen || 0) + 1);
+    const tb = setTimeout(() => { if (this._goGen === gen && this._pv) this._pv.busy(true); }, 250);
+    try {
+      if ((!this._ids || !this._ids.length) && this._hass) await Promise.race([this._loadPhotos(), new Promise(r => setTimeout(r, 8000))]);
+      if (this._goGen !== gen) return;
+      const n = (this._ids || []).length; if (!n) return;
+      const base = this._pos >= 0 ? this._pos : 0;
+      const target = (((base + d) % n) + n) % n;
+      this._pos = target;
+      await this._showPos(target, Math.sign(d) || 1, gen);
+    } finally {
+      clearTimeout(tb);
+      if (this._goGen === gen && this._pv) this._pv.busy(false);
+    }
+  }
+  async _showPos(pos, dir, gen) {
+    const n = (this._ids || []).length; if (!n) return false;
+    const stale = () => gen != null && this._goGen !== gen;
+    for (let k = 0; k < Math.min(n, 5); k++) {
+      if (stale()) return false;
+      const p = (((pos + k * dir) % n) + n) % n, id = this._ids[p]; let low = false;
+      try {
+        const u0 = this._urlPeek(id);
+        if (!(u0 && HVL.has(u0)) && this._pv) {
+          this._pos = p;
+          const th = HVL.thumbSync(id) || await HVL.thumb(id);
+          if (stale()) return false;
+          if (th && this._pv) { this._pv.show(th, dir); low = true; } else if (this._pv) this._pv.refresh();
+        }
+        const u = await this._url(id);
+        if (stale()) return false;
+        await HVL.load(u, 0, id);
+        if (stale()) { this._prefetch(p, dir); return true; }
+        this._pos = p; this._curId = id; this._cur = u; this._layer = 1 - this._layer;
+        this._paintPhoto(false, low ? 0 : dir); this._prefetch(p, dir); return true;
+      } catch (e) { /* skip an unreadable or timed-out picture */ }
+    }
+    return false;
+  }
   async _pickId(id) { if (!this._ids) this._ids = []; let p = this._ids.indexOf(id); if (p < 0) { this._ids.push(id); p = this._ids.length - 1; } return this._showPos(p, 1); }
   // --- gallery popup: every photo in the media folder as a thumbnail grid (tap = show it, it also becomes the Photos tile photo) + upload from the device
   async _openGallery() {
@@ -11594,7 +11772,8 @@ const HUB_SCHEMA = [
     { name: 'popup_edit', selector: { boolean: {} } },
     { name: 'screensaver_style', selector: { select: { mode: 'dropdown', options: [{ value: 'photo', label: 'Photo clock (default)' }, { value: 'info', label: 'Info dashboard' }, { value: 'fluid', label: 'Abstract fluid' }, { value: 'typo', label: 'Modern typographic' }, { value: 'whimsy', label: 'Whimsical minimalist' }, { value: 'homie', label: 'Homey' }, { value: 'glass', label: 'Glass' }] } } },
     { name: 'screensaver_colors', selector: { object: {} } },
-    { name: 'swipe_screensaver', selector: { select: { mode: 'dropdown', options: [{ value: 'auto', label: 'Auto (when the screensaver is on here)' }, { value: 'on', label: 'On' }, { value: 'off', label: 'Off' }] } } }, { name: 'ss_hold', selector: { boolean: {} } }, { name: 'swipe_open_home', selector: { boolean: {} } }, { name: 'swipe_page', selector: { navigation: {} } }] }];
+    { name: 'swipe_screensaver', selector: { select: { mode: 'dropdown', options: [{ value: 'auto', label: 'Auto (when the screensaver is on here)' }, { value: 'on', label: 'On' }, { value: 'off', label: 'Off' }] } } },
+  { name: 'profile_sync_wallpaper', selector: { boolean: {} } }, { name: 'ss_hold', selector: { boolean: {} } }, { name: 'swipe_open_home', selector: { boolean: {} } }, { name: 'swipe_page', selector: { navigation: {} } }] }];
 Object.assign(LABELS, { photo_source_mode: 'Photo source', photo_album_url: 'Album link', apps: 'Apps (drag to reorder, pencil to edit)', person: 'Person (empty = the logged-in user)', fallback_person: 'Fallback person (no match)', ring_color: 'Avatar ring colour / gradient',
   morning_start: 'Morning from (hour)', afternoon_start: 'Afternoon from', evening_start: 'Evening from', night_start: 'Night from (empty = evening until morning)', greeting_night: 'Night greeting', greeting_morning: 'Morning greeting', greeting_afternoon: 'Afternoon greeting', greeting_evening: 'Evening greeting',
   wallpaper: 'Wallpaper when there are no photos (any CSS background, e.g. a colour or gradient)', photo_source: 'Media folder (empty = the Wallpanel screensaver\'s, e.g. media-source://media_source/local/)', photo_interval: 'Next photo every', photo_order: 'Order', blur: 'Background blur (px)', dim: 'Edge darkening for text readability (0-0.9)', photo_backdrop: 'Show the current photo, blurred, behind the page', bg_freeze: 'Freeze the blurred background while the Home Screen is showing', bg_blur_level: 'Background blur',
@@ -11606,7 +11785,7 @@ Object.assign(LABELS, { photo_source_mode: 'Photo source', photo_album_url: 'Alb
   assistant_auto_listen: 'Start listening when it opens', assistant_speak: 'Speak the replies', timer_sound: 'Timer alert sound',
   assistant_orb: 'Mic opens a floating orb (tap it for the chat)', assistant_face: 'Compact popup', assistant_continue: 'Keep listening until dismissed', assistant_dismiss_phrases: 'Phrases that end the conversation', assistant_silence_timeout: 'Close after silence', assistant_end_of_speech_pause: 'Pause before sending', assistant_history_retention: 'Chat history', assistant_quiet_volume_entity: 'Volume sensor of the device (optional)', assistant_quiet_volume_below: 'Quiet when the volume is under',
   assistant_quiet_focus_entity: 'Focus / Do Not Disturb sensor (optional)', assistant_quiet_start: 'Quiet hours from', assistant_quiet_end: 'Quiet hours until',
-  location_name: 'Weather location name (empty = Home Assistant\'s)', weather_sky_header: 'Weather popup: animated sky header (sunny, partly cloudy, cloudy, rain, snow; night sky after sunset)', swipe_screensaver: 'Swipe down for screensaver (grab bar at the top)', swipe_page: 'Swipe left for this page (button page; it slides in from the right, swipe right to come back, page dots)', ss_hold: 'Screensaver after inactivity (every screen except Cooking, Timer, and a full-screen camera)', swipe_open_home: 'Swipe to open the Home app',
+  location_name: 'Weather location name (empty = Home Assistant\'s)', weather_sky_header: 'Weather popup: animated sky header (sunny, partly cloudy, cloudy, rain, snow; night sky after sunset)', swipe_screensaver: 'Swipe down for screensaver (grab bar at the top)', swipe_page: 'Swipe left for this page (button page; it slides in from the right, swipe right to come back, page dots)', ss_hold: 'Screensaver after inactivity (every screen except Cooking, Timer, and a full-screen camera)', swipe_open_home: 'Swipe to open the Home app', profile_sync_wallpaper: 'Sync wallpaper & faces to profile',
   side_tiles: 'Extra tile options, in order (1st = first extra tile): size, fit, tap opens enlarged view' });
 // the Assist pipeline dropdown lists this Home Assistant's pipelines (assist_pipeline/pipeline/list); a removed one stays selectable so nothing is lost
 const hvHubSchemaPipes = r => { if (!r || !Array.isArray(r.pipelines)) return HUB_SCHEMA;
@@ -11617,7 +11796,7 @@ const hvHubSchemaPipes = r => { if (!r || !Array.isArray(r.pipelines)) return HU
 const hvHubSchemaAlbum = (sch, album) => { const fix = l => l.map(x => x.name === 'photo_source' && album ? { name: 'photo_album_url', selector: { text: { type: 'url' } } } : x.schema ? Object.assign({}, x, { schema: fix(x.schema) }) : x); return fix(sch); };
 // the Home Screen options' helper texts (the card editor and the Settings app)
 function hvHubHelp(s, cfg, albSt) { cfg = cfg || {};
-  let f = s => s.name === 'bg_blur_level' ? `1 Solid · 2 Heavy · 3 Medium · 4 Light · 5 Clear (now: ${HV_BG_LEVELS[hvBgLevel(cfg)].name}). The preview updates while you drag.` : s.name === 'bg_freeze' ? 'On: the background keeps the photo it had when the Home Screen opened (the Photos card still changes); it moves to the current photo only while the page is out of sight (screensaver up, another view, app in the background). Off: it follows the Photos card.' : s.name === 'swipe_open_home' ? 'On: swipe right on the screensaver, or on the Home Screen when the screensaver is not showing, to open the Home app. The screensaver also shows a lock-screen-style Home button in the bottom-left corner. Opening Home from the screensaver slides the app over it, without turning the screensaver off.' : s.name === 'ss_hold' ? 'The screensaver starts after inactivity on every screen (Home, sheets, and apps) except Cooking (including recipe detail and cook mode), the Timer screen, and a full-screen camera view. Waking it returns you to the same screen. This switch is kept for compatibility; it no longer pauses idle on the Home Screen itself.' : s.name === 'dim' ? 'Darkens the top and bottom of the page so the text stays readable. Each Background blur level scales it (lighter for Light and Clear).' : s.name === 'photo_viewer_add' ? 'The viewer button that opens the gallery (the gallery keeps its own “Add photos” upload button).' : s.name === 'side_sizes' ? hubUnitsNote(cfg) : s.name === 'photo_source' ? 'The photo viewer, the gallery and uploads all use this folder. Empty = the screensaver\'s folder (Media → My media). Uploading needs a media-source:// folder and an administrator.' : s.name === 'apps' ? 'Each app: label, icon, gradient colours and what it does (open a view, Now Playing, Weather, Calendar, photos, or any tap action). Calendar opens an iPad-style popup. hv:calendar draws today’s date. Empty Calendars uses this card’s calendar_entities; Save new events to picks the calendar that stores them.' : undefined;
+  let f = s => s.name === 'bg_blur_level' ? `1 Solid · 2 Heavy · 3 Medium · 4 Light · 5 Clear (now: ${HV_BG_LEVELS[hvBgLevel(cfg)].name}). The preview updates while you drag.` : s.name === 'bg_freeze' ? 'On: the background keeps the photo it had when the Home Screen opened (the Photos card still changes); it moves to the current photo only while the page is out of sight (screensaver up, another view, app in the background). Off: it follows the Photos card.' : s.name === 'profile_sync_wallpaper' ? 'On: each user profile keeps its own Home Screen wallpaper, background blur, and screensaver face/style. Off: all profiles share the same wallpaper and screensaver.' : s.name === 'swipe_open_home' ? 'On: swipe right on the screensaver, or on the Home Screen when the screensaver is not showing, to open the Home app. The screensaver also shows a lock-screen-style Home button in the bottom-left corner. Opening Home from the screensaver slides the app over it, without turning the screensaver off.' : s.name === 'ss_hold' ? 'The screensaver starts after inactivity on every screen (Home, sheets, and apps) except Cooking (including recipe detail and cook mode), the Timer screen, and a full-screen camera view. Waking it returns you to the same screen. This switch is kept for compatibility; it no longer pauses idle on the Home Screen itself.' : s.name === 'dim' ? 'Darkens the top and bottom of the page so the text stays readable. Each Background blur level scales it (lighter for Light and Clear).' : s.name === 'photo_viewer_add' ? 'The viewer button that opens the gallery (the gallery keeps its own “Add photos” upload button).' : s.name === 'side_sizes' ? hubUnitsNote(cfg) : s.name === 'photo_source' ? 'The photo viewer, the gallery and uploads all use this folder. Empty = the screensaver\'s folder (Media → My media). Uploading needs a media-source:// folder and an administrator.' : s.name === 'apps' ? 'Each app: label, icon, gradient colours and what it does (open a view, Now Playing, Weather, Calendar, photos, or any tap action). Calendar opens an iPad-style popup. hv:calendar draws today’s date. Empty Calendars uses this card’s calendar_entities; Save new events to picks the calendar that stores them.' : undefined;
   { const h1 = f; f = s => s.name === 'assistant_enabled' ? 'Talk to an Assist pipeline with this device\'s microphone (or type). Timers ("set a timer for 15 minutes", "pause / cancel the timer") run right here, full screen.' : s.name === 'assistant_pipeline' ? 'Which assistant answers (Settings → Voice assistants).' : h1(s); }
   { const h3 = f; f = s => s.name === 'assistant_orb' ? 'On: the mic shows only an animated orb (or Homey) near the top (the dashboard stays clear); tap it for the chat. Off: the full chat opens.'
         : s.name === 'assistant_face' ? 'What the compact popup shows: the rainbow Orb, or Homey\'s animated head (he smiles while listening and speaking, thinks while Assist works, and looks confused when something goes wrong). Tap him for the chat.'
@@ -12760,10 +12939,22 @@ function hvKeepScroll(el) {
    (iPad): the edge handler used to stop here after holding the touch, so the gesture did nothing; now, when the sidebar is not shown
    (HA's "auto" / hidden), it asks HA to show it with the same hass-toggle-menu event HA's own menu button sends. */
 function hvEdgeSidebar(from, hass) {
-  let d = null; try { d = document.querySelector('home-assistant').shadowRoot.querySelector('home-assistant-main').shadowRoot.querySelector('ha-drawer'); } catch (x) {}
+  let main = null, d = null;
+  try { main = document.querySelector('home-assistant').shadowRoot.querySelector('home-assistant-main'); d = main && main.shadowRoot && main.shadowRoot.querySelector('ha-drawer'); } catch (x) {}
+  let sbVis = false;
+  try {
+    const sb = d && (d.querySelector('ha-sidebar') || (d.shadowRoot && d.shadowRoot.querySelector('.mdc-drawer')));
+    const r = sb && sb.getBoundingClientRect ? sb.getBoundingClientRect() : null;
+    const cs = sb ? getComputedStyle(sb) : null;
+    sbVis = !!(r && r.width > 120 && r.right > 60 && cs && cs.display !== 'none' && cs.visibility !== 'hidden');
+  } catch (x) {}
   if (innerWidth < 870) { if (d && d.open) return false; }
-  else { const ds = (hass && hass.dockedSidebar) || ''; if (ds === 'docked') return false; }
-  from.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true, detail: { open: true } })); return true;
+  else { if ((d && d.type === 'modal' && d.open) || sbVis) return false; }
+  const target = (from && from.isConnected) ? from : (main || document.body);
+  if (target) target.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true, detail: { open: true } }));
+  if (main && target !== main) { try { main.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true, detail: { open: true } })); } catch (x) {} }
+  try { if (d && d.type === 'modal' && !d.open) d.open = true; } catch (x) {}
+  return true;
 }
 if (typeof window !== 'undefined') window.__hvEdgeSidebar = hvEdgeSidebar;
 class HVMyHomeCard extends HTMLElement {
@@ -13774,15 +13965,11 @@ function hvSetupBuild(data, url) {
   for (const k of ['security', 'media', 'weather', 'lights', 'climate', 'garage', 'rooms']) { if (apps.length >= 4) break; const a = app(k); if (a) apps.push(a); }
   if (cals.length) apps.push(hubAppBase('calendar'));
   for (const k of ['reminders', 'cooking', 'settings']) { const a = hubAppBase(k); if (a) apps.push(a); } // 2.0.1: the V2 apps (Reminders, Cooking, Settings > Activity Bar)
-  // Home Screen, laid out like the NotHomeView home screen: wallpaper, greeting, apps, photos, now playing, house tile, calendar
-  const hub = { type: 'custom:homeview-hub-card', full_width: true, theme: 'auto', apps, wallpaper: HV_SETUP_WALL, bg_blur_level: 4, photo_size: 'square', calendar_rows: '2', grid_options: { columns: 'full', rows: 'auto' } };
+  // Home Screen for freshly created dashboards: Photos (small), Calendar (small), Reminders (small), plus first-open welcome guide
+  const hub = { type: 'custom:homeview-hub-card', full_width: true, theme: 'auto', apps, wallpaper: HV_SETUP_WALL, bg_blur_level: 4, photo_size: 'square', show_calendar: false, show_welcome_guide: true,
+    home_cards: [{ type: 'calendar', size: 'small' }, { type: 'reminders', size: 'small' }], grid_options: { columns: 'full', rows: 'auto' } };
   if (weather) hub.weather_entity = weather; if (people.length) hub.fallback_person = people[0];
-  if (cals.length) hub.calendar_entities = cals.slice(0, 4); else hub.show_calendar = false;
-  const house = { type: 'custom:homeview-house-card' }; if (weather) house.weather = weather; if (garage[0]) house.garage = garage[0]; if (heroC[0]) house.climate = heroC[0];
-  if (lights.length) { house.lights = lights.slice(0, 60); house.lights_path = P('lights'); } if (locks[0]) house.lock = locks[0];
-  const houseTile = Object.assign({ size: 'square', fit: 'contain', sky: true }, weather ? { sky_entity: weather } : {});
-  hub.side_cards = player ? [{ type: 'custom:homeview-now-playing-card', entity: player, entities: players.filter(i => i !== player).slice(0, 5), height: '100%' }, house] : [house];
-  hub.side_tiles = player ? [{ size: 'square' }, houseTile] : [houseTile]; hub.side_sizes = player ? 'S, S' : 'S';
+  if (cals.length) hub.calendar_entities = cals.slice(0, 4);
   const views = [{ type: 'sections', max_columns: 1, title: 'Home Screen', path: 'main', icon: 'mdi:apps',
       sections: [{ type: 'grid', cards: [hub, { type: 'custom:homeview-edit-button-card', position: 'top-right', admin_only: true, grid_options: { columns: 'full', rows: 'auto' } }] }] },
     Object.assign(view('home', 'Home', 'mdi:home-outline', home), { subview: false })];
@@ -14276,20 +14463,36 @@ const hvSsHex = v => { const s = String(v || '').trim(); const m = /^#([0-9a-f]{
 const hvSsStrip = (style, cols) => { const defs = HV_SS_COLS[style] || []; const o = {};
   for (const d of defs) { const h = hvSsHex(cols && cols[d.k]); if (h && h !== d.d) o[d.k] = h; } return Object.keys(o).length ? o : null; };
 const hvSsMerge = (style, cols) => { const defs = HV_SS_COLS[style] || [], o = {}; for (const d of defs) o[d.k] = (hvSsHex(cols && cols[d.k]) || d.d); return o; };
-const hvSsSaveHub = async (hass, mut) => { // mut(hub) → true if changed; returns whether a save ran
+const hvSsProfView = hub => (hub && hub.profile_sync_wallpaper === true) ? hvProfFlat(hub) : hub;
+const hvSsProfTarget = hub => {
+  if (!hub || hub.profile_sync_wallpaper !== true) return hub;
+  const p = hvProfCur(hub);
+  return (p && !hvProfMain(hub, p) && Array.isArray(hub.profiles) && hub.profiles[p._i]) ? hub.profiles[p._i] : hub;
+};
+const hvSsProfSuffix = () => {
+  try {
+    const lv = hvSsLv(), hub = (lv && lv.config && hvHubCfgOf(lv.config)) || ([...HV_HUBS].find(x => x.isConnected && x._hvRaw) || {})._hvRaw;
+    if (hub && hub.profile_sync_wallpaper === true) { const p = hvProfCur(hub); if (p && p.id) return ':' + p.id; }
+  } catch (e) {}
+  return '';
+};
+const hvSsSaveHub = async (hass, mut) => { // mut(hubOrProfile) → true if changed; returns whether a save ran
   const admin = !!(hass && hass.user && hass.user.is_admin); if (!admin) return false;
   const dash = ssDash(), q = { type: 'lovelace/config', force: true }; if (dash) q.url_path = dash;
-  const fresh = JSON.parse(JSON.stringify(await hass.callWS(q))), hub = hvHubCfgOf(fresh);
-  const lv = hvSsLv(), same = !!lv && JSON.stringify(fresh) === JSON.stringify(lv.rawConfig || lv.config);
-  if (!hub || !mut(hub)) return false;
+  const lv = hvSsLv();
+  let fresh = JSON.parse(JSON.stringify(await hass.callWS(q))), fromStrat = false;
+  if ((!fresh || !Array.isArray(fresh.views)) && lv && lv.config && Array.isArray(lv.config.views)) { fresh = JSON.parse(JSON.stringify(lv.config)); delete fresh.strategy; fromStrat = true; }
+  const hub = hvHubCfgOf(fresh);
+  const same = !fromStrat && !!lv && JSON.stringify(fresh) === JSON.stringify(lv.rawConfig || lv.config);
+  if (!hub || !mut(hvSsProfTarget(hub))) return false;
   // Settings open: save quietly like Settings' own options (no view rebuild, so the Home Screen card and the Settings sheet stay)
   const qh = hvOpenSettings.cur && same ? [...HV_HUBS].find(x => x.isConnected && x._w && !hvInDialog(x)) : null;
   if (lv && typeof lv.saveConfig === 'function' && (lv.urlPath || null) === (dash || null)) { if (qh) { try { qh.setConfig(JSON.parse(JSON.stringify(hub))); } catch (e) {} await hvQuietSave(qh, lv, fresh); } else await lv.saveConfig(fresh); }
   else { const sv = { type: 'lovelace/config/save', config: fresh }; if (dash) sv.url_path = dash; await hass.callWS(sv); }
   return true; };
 const hvSs = {
-  key() { return `hvSsStyle:${ssDash() || 'lovelace'}`; },
-  cfgVal() { try { const lv = hvSsLv(), hub = lv && lv.config && hvHubCfgOf(lv.config); const v = hub && hub.screensaver_style; return HV_SSS_V.includes(v) ? v : 'photo'; } catch (e) { return 'photo'; } },
+  key() { return `hvSsStyle:${ssDash() || 'lovelace'}${hvSsProfSuffix()}`; },
+  cfgVal() { try { const lv = hvSsLv(), hub = hvSsProfView(lv && lv.config && hvHubCfgOf(lv.config)); const v = hub && hub.screensaver_style; return HV_SSS_V.includes(v) ? v : 'photo'; } catch (e) { return 'photo'; } },
   // `cfg` is the live Home Screen value observed when `v` was stored, not the value we hope
   // the card will show after a save. Writing cfg:v before the in-memory config refreshes makes
   // get() treat the pick as stale and return the previous style.
@@ -14323,8 +14526,8 @@ const hvSs = {
     })();
     return this._wait; } };
 const hvSsColors = {
-  key() { return `hvSsColors:${ssDash() || 'lovelace'}`; },
-  cfgAll() { try { const lv = hvSsLv(), hub = lv && lv.config && hvHubCfgOf(lv.config); const o = hub && hub.screensaver_colors; return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } },
+  key() { return `hvSsColors:${ssDash() || 'lovelace'}${hvSsProfSuffix()}`; },
+  cfgAll() { try { const lv = hvSsLv(), hub = hvSsProfView(lv && lv.config && hvHubCfgOf(lv.config)); const o = hub && hub.screensaver_colors; return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } },
   cfgSig(all) { try { return JSON.stringify(all || this.cfgAll()); } catch (e) { return ''; } },
   raw() { // browser copy wins while it still matches the config signature (same pattern as style)
     const cfg = this.cfgAll(), sig = this.cfgSig(cfg), l = mhLs.get(this.key());
@@ -15237,13 +15440,12 @@ const hvSsOv = {
     const opening = () => {
       try {
         if (!(w.screensaverRunning && w.screensaverRunning())) return false;
+        const now = Date.now(), t0 = w.__hvSsStartAt || w.screensaverStartedAt || 0;
+        const within = t0 ? (now - t0 < 3000) : !!(w.__hvSsOpenUntil && now < w.__hvSsOpenUntil);
+        if (!within) return false;
         if (hvSsOv && ((hvSsOv.style === 'photo') || (typeof hvSs !== 'undefined' && hvSs.get && hvSs.get() === 'photo')) && typeof hvSsOv._photoMediaReady === 'function' && !hvSsOv._photoMediaReady(w)) return true;
-        // Still on the first-photo load: the host stays visibility:hidden until switchActiveMedia finishes.
-        if (w.style && w.style.visibility !== 'visible') {
-          const t0 = w.screensaverStartedAt || 0;
-          return !t0 || (Date.now() - t0 < 20000);
-        }
-        return !!(w.__hvSsOpenUntil && Date.now() < w.__hvSsOpenUntil);
+        if (w.style && w.style.visibility !== 'visible') return true;
+        return !!(w.__hvSsOpenUntil && now < w.__hvSsOpenUntil);
       } catch (e) { return false; }
     };
     // Show the chosen style in the same turn Wallpanel starts, so its photo clock never paints first.
@@ -15253,9 +15455,11 @@ const hvSsOv = {
     // IMG error and toasts "Failed to update media from null".
     w.startScreensaver = function () {
       try { if (w.screensaverRunning && w.screensaverRunning()) { try { hvSsOv.tick(true); } catch (e) {} return; } } catch (e) {}
-      w.__hvSsOpenUntil = Date.now() + 20000;
+      if (hvSsOv) hvSsOv._userDismiss = false;
+      w.__hvSsStartAt = Date.now();
+      w.__hvSsOpenUntil = Date.now() + 3000;
       const r = orig.apply(this, arguments);
-      Promise.resolve(r).then(function () { w.__hvSsOpenUntil = Date.now() + 1200; }, function () { w.__hvSsOpenUntil = Date.now() + 400; });
+      Promise.resolve(r).then(function () { w.__hvSsOpenUntil = Date.now() + 900; }, function () { w.__hvSsOpenUntil = Date.now() + 300; });
       try { hvSsOv.tick(true); } catch (e) {}
       return r;
     };
@@ -15680,8 +15884,8 @@ const HV_SS_SW_CSS = `
 `;
 
 const hvSsFaces = {
-  key() { return `hvSsFaces:${ssDash() || 'lovelace'}`; },
-  _cfg() { try { const lv = hvSsLv(), hub = lv && lv.config && hvHubCfgOf(lv.config); return hub || null; } catch (e) { return null; } },
+  key() { return `hvSsFaces:${ssDash() || 'lovelace'}${hvSsProfSuffix()}`; },
+  _cfg() { try { const lv = hvSsLv(), hub = hvSsProfView(lv && lv.config && hvHubCfgOf(lv.config)); return hub || null; } catch (e) { return null; } },
   _mk(s) { // a new face of style s with its default layout and widgets
     const f = { style: s, colors: null, font: 'system', layout: s === 'modular' ? 'asymmetric' : (s === 'typo' ? 'editorial' : undefined), complications: {} };
     if (s === 'modular') f.complications = { tall: { entity: 'builtin.date' }, r1: { entity: 'builtin.clock' }, r2: { entity: 'builtin.event' }, r3: { entity: 'builtin.weather' }, q1: { entity: 'builtin.date' }, q2: { entity: 'builtin.clock' }, q3: { entity: 'builtin.media' }, q4: { entity: 'builtin.weather' } };
@@ -15865,7 +16069,7 @@ const hvSsSwitch = {
   reduced() { try { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } },
   openFromSettings() { this.open('customize', { fromSettings: true }); },
   currentZ() { const w = ssWallpanel(); let z = 1000; try { z = parseInt(getComputedStyle(w || document.body).zIndex, 10) || 1000; } catch (e) {} return z; },
-  hide() { this._clearHold(); this._g = null; this.mode = null; this.draft = null; this.slotId = null; this.fromSettings = false; try { hvSsKeep.off('ssswitch'); } catch (e) {} if (this._iv) { clearInterval(this._iv); this._iv = null; } if (this._liv) { clearInterval(this._liv); this._liv = null; }
+  hide() { this._clearHold(); if (this._finishTm) { clearTimeout(this._finishTm); this._finishTm = null; } this._liveData = null; this._heldOpen = false; this._g = null; this.mode = null; this.draft = null; this.slotId = null; this.fromSettings = false; try { hvSsKeep.off('ssswitch'); hvSsKeep.off('ssswipe'); } catch (e) {} if (this._iv) { clearInterval(this._iv); this._iv = null; } if (this._liv) { clearInterval(this._liv); this._liv = null; }
     try { this._coverLive(false); } catch (e) {}
     const h = this.host; this.host = null; this._faces = null; if (h) { try { h.remove(); } catch (e) {} } document.querySelectorAll('#hv-ss-switch').forEach(n => n.remove()); },
   _clearHold() { if (this._hold) { clearTimeout(this._hold); this._hold = null; } },
@@ -16000,10 +16204,11 @@ const hvSsSwitch = {
   },
   _dismiss() {
     try { hvSsEatTap(600); } catch (e) {}
-    try { if (typeof hvSsOv !== 'undefined') hvSsOv._userDismiss = true; hvSsKeep.off('ssswipe'); hvSsKeep.off('ssswitch'); hvSsKeep.off('style'); } catch (e) {}
+    try { if (typeof hvSsOv !== 'undefined') hvSsOv._userDismiss = true; } catch (e) {}
+    try { if (typeof hvSsKeep !== 'undefined' && hvSsKeep.clear) hvSsKeep.clear(); else if (typeof hvSsKeep !== 'undefined') { hvSsKeep.reasons.clear(); hvSsKeep._uninstall(); } } catch (e) {}
     this.hide();
-    try { const w = ssWallpanel(); if (w && typeof w.stopScreensaver === 'function') w.stopScreensaver(); } catch (e) {}
-    try { hvSsOv.tick(true); } catch (e) {}
+    try { const w = ssWallpanel(); if (w) { w.__hvSsOpenUntil = 0; if (typeof w.stopScreensaver === 'function') w.stopScreensaver(); } } catch (e) {}
+    try { if (typeof hvSsOv !== 'undefined') { hvSsOv.hide(); hvSsOv.tick(true); } } catch (e) {}
     try { hvSsMarkGone(); } catch (e) {}
   },
   _killSelect() { try { const s = window.getSelection && window.getSelection(); if (s && s.removeAllRanges) s.removeAllRanges(); } catch (e) {} },
@@ -16097,7 +16302,9 @@ const hvSsSwitch = {
     // for about a second after the swipe landed.
     try { hvSsFaces.commit(data, hvSsOv.hass()); } catch (e) {}
     try { hvSsEatTap(600); } catch (e) {}
+    if (this._finishTm) { clearTimeout(this._finishTm); this._finishTm = null; }
     const finish = () => {
+      this._finishTm = null;
       try { hvSsKeep.off('ssswipe'); } catch (e) {}
       this._liveData = null; this._faces = null;
       if (this.host && this.mode == null) {
@@ -16108,7 +16315,7 @@ const hvSsSwitch = {
       }
       try { hvSsOv.tick(true); } catch (e) {}
     };
-    setTimeout(finish, red ? 0 : 320);
+    this._finishTm = setTimeout(finish, red ? 0 : 320);
   },
   open(mode, opts) {
     opts = opts || {};
@@ -16911,7 +17118,9 @@ _snapGlass() {
     if (ev.type === 'pointerdown' && (ev.button > 0 || ev.isPrimary === false)) return;
     const p = this._pt(ev); if (p.x == null || !isFinite(p.x)) return;
     if (this._holdIgnore(ev, p.y)) return;
+    if (this._g && Date.now() - this._g.t > 8000) { this._clearHold(); this._g = null; }
     if (this._g && (this._g.id === p.id || Date.now() - this._g.t < 80)) return;
+    if (this._finishTm) { clearTimeout(this._finishTm); this._finishTm = null; this._liveData = null; try { hvSsKeep.off('ssswipe'); this._coverLive(false); } catch (e) {} }
     this._g = { x: p.x, y: p.y, t: Date.now(), id: p.id, dx: 0, dy: 0, swiping: false, src: ev.type };
     this._clearHold();
     this._hold = setTimeout(() => { if (!this._g || this._g.swiping) return; if (typeof hvSsVisible === 'function' && !hvSsVisible()) { this._g = null; return; } this._g = null; this._heldOpen = true; this.open('switch'); }, 500);
@@ -16975,6 +17184,7 @@ const hvSsKeep = {
   reasons: new Set(), w: null, stop: null, hint: null,
   on(reason) { this.reasons.add(reason); this._install(); },
   off(reason) { this.reasons.delete(reason); if (!this.reasons.size) this._uninstall(); },
+  clear() { this.reasons.clear(); this._uninstall(); },
   _install() { const w = ssWallpanel(); if (!w || this.stop || typeof w.stopScreensaver !== 'function') return;
     this.w = w; this.stop = w.stopScreensaver; this.hint = typeof w.handleInteractionEvent === 'function' ? w.handleInteractionEvent : null;
     const self = this; w.stopScreensaver = function() { if (self.reasons.size) return; return self.stop.apply(this, arguments); };
