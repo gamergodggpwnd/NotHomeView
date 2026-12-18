@@ -72,17 +72,17 @@ New additions to your home dashboard, from December 1 to 11, 2026.
 * **Redesigned Home app** for your devices (My Home), with status tiles, cameras and scenes.
 * **Smoother Controls swipe**.
 
-### v2.0.1 and v2.0.2
-* **New dashboard (v2.0.1):** Settings > Dashboards > Add dashboard > **NotHomeView** creates a dashboard from the NotHomeView V2 template. It is read-only until the pencil menu > **Take control**. **Create NotHomeView dashboard** in the Home Screen card editor or Settings makes an editable one.
-* **Fixes (v2.0.1):** Home app taps keep the scroll position; hold a Controls tile to edit its entity and size; Activity Bar charging and timer icons are a circle only; Reminders has a + button with an optional date and time; Cooking opens on its suggestions; the Assist mic stays off while typing; a left-edge swipe opens the sidebar.
-* **Updates (v2.0.2):** after a HACS update, an open dashboard reloads itself once. Settings > General > Software Update shows the installed version. Dashboards pinned to a fixed build don't auto-reload.
-
-### v2.0.3
-* **Media Devices (v2.0.3):** new Settings > Apps & Integrations > **Media Devices** page lists every Home Assistant media player, each with a toggle to show or hide it in the Media player's **Speakers** list. All are on by default.
-
-### v2.0.4
-* **Profiles by device (v2.0.4):** Settings > Profiles > **Use this device's profile** links a device to a profile, and that profile loads by itself whenever the dashboard opens on that device. Switching profiles by hand still works; on a linked device it lasts until the dashboard is opened again.
-* **Media Devices per profile (v2.0.4):** Media Devices choices are now saved per profile.
+### v2.0.5
+* New dashboards show a welcome guide popup once, covering Add Apps, Add Widgets, Assistant, Settings and User Profiles.
+* A fresh setup puts Photos (small), Calendar (small) and Reminders (small) on the Home Screen.
+* Removed the Now Playing, Glass, TV Player, TV and My Home widget cards from the widget editor. Existing dashboards that use them still show them.
+* Fixed "Could not save: the Home Screen changed since it loaded" on a newly set-up dashboard.
+* Fixed the clock screensaver hanging when dismissed.
+* Swiping from the left edge opens the Home Assistant sidebar in landscape.
+* Fixed the Photos app freezing on swipe or next/previous.
+* Wallpaper and screensaver can sync per profile, with an on/off setting in Settings › Wallpaper and Settings › Faces. This is on by default; turning it off keeps the shared wallpaper.
+* Adding or deleting apps and cards now stays on the profile where the change was made.
+* Nothing covers apps or cards in Home Screen edit mode in portrait.
 
 ### V2 screenshots
 
