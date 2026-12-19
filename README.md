@@ -72,10 +72,9 @@ New additions to your home dashboard, from December 1 to 11, 2026.
 * **Redesigned Home app** for your devices (My Home), with status tiles, cameras and scenes.
 * **Smoother Controls swipe**.
 
-### v2.0.6
-* Swiping from the left edge now opens the Home Assistant sidebar in portrait and landscape, including on screens narrower than 870 px where kiosk mode kept it hidden.
-* On wide screens, the dashboard now fills the area beside the opened docked sidebar instead of shrinking into a rounded panel with a blue margin around it.
-* Settings › Software Update now shows a newer NotHomeView release from GitHub even when the HACS update entry hasn't refreshed yet.
+### v2.0.7
+* A profile's own Home Screen wallpaper now stays with that profile instead of showing the shared wallpaper.
+* A profile's own screensaver face is no longer overridden by the shared Face Schedule.
 
 ### V2 screenshots
 
