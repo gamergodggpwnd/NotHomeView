@@ -11210,7 +11210,11 @@ h2{margin:0 36px 4px 0;font-size:24px;font-weight:700;letter-spacing:-.02em}
   _layout() {
     if (!this._w || !this.isConnected || this._sheetO) return; const c = this._config, r = this.getBoundingClientRect(); if (!r.width) return;
     const vw = document.documentElement.clientWidth || innerWidth, vh = innerHeight;
-    const full = !this._edit && r.left <= 48 && vw - r.right <= 48 && r.left >= -1; // on the page (not the editor preview / edit mode)
+    // v2.0.5 sidebar fix: a docked HA sidebar (shown by the edge swipe) pushes the card right by the sidebar width, which is not an editor preview.
+    let sbR = 0; try { const mn = document.querySelector('home-assistant').shadowRoot.querySelector('home-assistant-main'); const dw = mn && mn.shadowRoot && mn.shadowRoot.querySelector('ha-drawer');
+      const sb = dw && (dw.querySelector('ha-sidebar') || (dw.shadowRoot && dw.shadowRoot.querySelector('.mdc-drawer'))); const sr = sb && sb.getBoundingClientRect(); const sc = sb && getComputedStyle(sb);
+      if (dw && dw.type !== 'modal' && sr && sr.width > 120 && sr.left <= 1 && sr.right > 60 && sc.display !== 'none' && sc.visibility !== 'hidden' && r.left >= sr.right - 1) sbR = sr.right; } catch (x) {}
+    const full = !this._edit && (r.left <= 48 || (sbR > 0 && r.left - sbR <= 48)) && vw - r.right <= 48 && r.left >= -1; // on the page (not the editor preview / edit mode)
     this.toggleAttribute('contained', !full);
     const S = this._w.style, set = (k, v) => S.setProperty(k, v);
     const safeT = this._px('var(--hv-safe-top, env(safe-area-inset-top, 0px))'), safeB = this._px('var(--hv-safe-bottom, env(safe-area-inset-bottom, 0px))');
