@@ -10254,7 +10254,7 @@ const hvBgLevel = c => { c = c || {}; const l = Number(c.bg_blur_level); if (c.b
    No profiles = exactly as before. */
 const HV_PROF_ID_KEYS = ['name', 'person', 'ring_color', 'avatar'];
 const HV_PROF_LAY_KEYS = ['media_hidden', 'apps', 'home_cards', 'home_layout', 'home_places', 'side_cards', 'side_tiles', 'side_sizes', 'show_homie', 'show_calendar', 'photo_size', 'calendar_size', 'calendar_entities'];
-const HV_PROF_BG_KEYS = ['wallpaper', 'bg_blur_level', 'photo_backdrop', 'bg_freeze', 'dim', 'screensaver_style', 'screensaver_colors', 'screensaver_faces', 'screensaver_face_index', 'screensaver_faces_stash', 'screensaver_schedule'];
+const HV_PROF_BG_KEYS = ['wallpaper', 'inner_wallpaper', 'bg_blur_level', 'photo_backdrop', 'bg_freeze', 'dim', 'screensaver_style', 'screensaver_colors', 'screensaver_faces', 'screensaver_face_index', 'screensaver_faces_stash', 'screensaver_schedule'];
 const hvProfLayKeys = c => (c && c.profile_sync_wallpaper !== false) ? HV_PROF_LAY_KEYS.concat(HV_PROF_BG_KEYS) : HV_PROF_LAY_KEYS;
 const hvProfSnapVal = (c, k) => {
   if (c && c[k] !== undefined) return JSON.parse(JSON.stringify(c[k]));
@@ -10388,6 +10388,7 @@ function hvProfPop(hub) { const sr = hub.shadowRoot, av = sr.querySelector('.av'
 const hvProfRefresh = () => {
   for (const h of HV_HUBS) if (h._hvRaw && h._config) { try { h._sig = null; h.setConfig(h._hvRaw); if (h._bgMode) h._bgMode(); } catch (e) {} }
   try { if (typeof hvSsOv !== 'undefined') hvSsOv.tick(true); } catch (e) {}
+  try { if (typeof hvFs !== 'undefined') { const H = [...HV_HUBS].find(x => x.isConnected && x._hass); if (H) hvFs.tick(H._hass); } } catch (e) {} // the new profile's own face / schedule
 };
 // ---- Settings › Profiles
 const HV_PROF_SET_CSS = `:host{display:block}.g{background:var(--card,#fff);border-radius:14px;overflow:hidden;margin:0 0 22px}
@@ -17357,8 +17358,12 @@ const HV_FS_DEF = { on: false, slots: { morning: { face: 'info', at: 'sunrise', 
 const hvFsNorm = v => { const o = { on: !!(v && v.on), slots: {} }; for (const s of HV_FS_SLOTS) { const x = (v && v.slots && v.slots[s.id]) || {}, d = HV_FS_DEF.slots[s.id];
     o.slots[s.id] = { face: HV_SSS_V.includes(x.face) ? x.face : d.face, at: ['time', 'sunrise', 'sunset'].includes(x.at) ? x.at : d.at, time: /^\d{1,2}:\d{2}$/.test(x.time || '') ? x.time : d.time }; } return o; };
 const hvFs = {
-  key() { return `hvSsSched:${ssDash() || 'lovelace'}`; },
-  cfg() { try { const lv = hvSsLv(), hub = lv && lv.config && hvHubCfgOf(lv.config); return hvFsNorm(hub && hub.screensaver_schedule); } catch (e) { return hvFsNorm(null); } },
+  key() { return `hvSsSched:${ssDash() || 'lovelace'}${hvSsProfSuffix()}`; }, // per profile while wallpaper & faces sync to the profile
+  // the schedule the current profile follows: its own; another profile that picked its own face/wallpaper and no schedule of its own follows none
+  hub() { try { const lv = hvSsLv(), raw = lv && lv.config && hvHubCfgOf(lv.config); if (!raw) return null; const hub = hvSsProfView(raw);
+      if (hub !== raw) { const p = hvProfCur(raw); if (p && p.screensaver_schedule === undefined && !hvProfMain(raw, p) && HV_PROF_BG_KEYS.some(k => k !== 'screensaver_schedule' && p[k] !== undefined)) return Object.assign({}, hub, { screensaver_schedule: null }); }
+      return hub; } catch (e) { return null; } },
+  cfg() { const hub = this.hub(); return hvFsNorm(hub && hub.screensaver_schedule); },
   // today's sunrise / sunset from sun.sun (its next_* roll forward once passed, so step back a day), else 7:00 / 18:00
   sun(hass, which, day) { const a = (hass && hass.states && hass.states['sun.sun'] && hass.states['sun.sun'].attributes) || {}, n = Date.parse(which === 'sunrise' ? a.next_rising : a.next_setting), d = new Date(day);
     if (isFinite(n)) { const t = new Date(n); d.setHours(t.getHours(), t.getMinutes(), 0, 0); return d; } d.setHours(which === 'sunrise' ? 7 : 18, 0, 0, 0); return d; },
