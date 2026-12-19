@@ -12941,6 +12941,12 @@ function hvKeepScroll(el) {
 function hvEdgeSidebar(from, hass) {
   let main = null, d = null;
   try { main = document.querySelector('home-assistant').shadowRoot.querySelector('home-assistant-main'); d = main && main.shadowRoot && main.shadowRoot.querySelector('ha-drawer'); } catch (x) {}
+  // v2.0.5 fix: on wide screens kiosk-mode hides the sidebar with its own styles (hide_sidebar), even while HA says "docked".
+  // The swipe asks HA to dock it, but the kiosk styles keep it hidden. Switch off only the kiosk styles that hide the sidebar.
+  try { if (innerWidth >= 870) { const walk = (r, dep) => { if (!r || dep > 12) return;
+      r.querySelectorAll('style[id^="kiosk_mode"]').forEach(st => { if (st.media !== 'not all' && /sidebar|wa-drawer/.test(st.textContent || '')) st.media = 'not all'; });
+      for (const e of r.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot, dep + 1); };
+    walk(document, 0); } } catch (x) {}
   let sbVis = false;
   try {
     const sb = d && (d.querySelector('ha-sidebar') || (d.shadowRoot && d.shadowRoot.querySelector('.mdc-drawer')));
