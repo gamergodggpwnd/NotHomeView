@@ -9116,7 +9116,13 @@ if (typeof window !== 'undefined') { window.NotHomeView = Object.assign(window.N
   if (!window.__hvArBoot && !window.__hvNoAutoReload && typeof document !== 'undefined' && document.body) { window.__hvArBoot = true;
     const run = () => { hvAutoReload.check().catch(() => {}); };
     setTimeout(run, 6000); setInterval(run, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(run, 500); }); window.addEventListener('focus', run); } }
-const hvUpdCount = hass => hvUpdList(hass).length + (!hvUpdHasNhv(hass) && hvGhRel.newer() ? 1 : 0);
+// NotHomeView update from GitHub: used when there is no HACS update entity, and also when the HACS entity exists but still says
+// "off" although GitHub has a newer release (HACS only re-checks a downloaded repository every 48 h, and Check Now's
+// homeassistant.update_entity does not make HACS ask GitHub again; only the Marketplace "refresh" does).
+const hvNhvUpdEnt = hass => Object.values((hass && hass.states) || {}).find(s => s.entity_id.startsWith('update.') && hvUpdRank(s) === 0) || null;
+const hvNhvGhUpd = hass => { const c = hvGhRel.get(); if (!c || !c.tag) return null; const e = hvNhvUpdEnt(hass); if (!e) return hvGhRel.newer();
+  if (e.state === 'on') return null; const inst = hvUpdNormV((e.attributes || {}).installed_version) || HV_VERSION; return hvVerCmp(c.tag, inst) > 0 && hvVerCmp(c.tag, HV_VERSION) > 0 ? c : null; };
+const hvUpdCount = hass => hvUpdList(hass).length + (hvNhvGhUpd(hass) ? 1 : 0);
 /* Recently Updated (Settings › General › Software Update): the last 10
    installed_version changes, newest first, each as "previous → new".
    Home Assistant: read-only history of update.* entities when the recorder
@@ -9590,7 +9596,7 @@ function hvOpenSettings(hub, app, from, goTo) {
     })();
     return st.uhistP;
   };
-  const updHtml = () => { const h0 = H(), L = hvUpdList(h0), gh = !hvUpdHasNhv(h0) && hvGhRel.newer(), last = st.ulast || mhLs.get('hvUpdChecked'), ha = (h0.config && h0.config.version) || 'Unknown';
+  const updHtml = () => { const h0 = H(), L = hvUpdList(h0), gh = hvNhvGhUpd(h0), last = st.ulast || mhLs.get('hvUpdChecked'), ha = (h0.config && h0.config.version) || 'Unknown';
     let h = phSub('subback', 'Software Update');
     if (hvAutoReload.st.reloading) h += `<div class="ban" role="status">Updated to ${esc(hvAutoReload.st.target)}, reloading…</div>`;
     if (!admin) h += '<div class="ban" role="note">An admin has to check for and install updates. You can see what\'s available.</div>';
@@ -9667,7 +9673,7 @@ function hvOpenSettings(hub, app, from, goTo) {
     if (a === 'updinstall') { const id = st.sub.slice(4), x = H().states[id]; if (x && hvUpdRank(x) >= 1 && hvUpdRank(x) <= 3) { st.ucf = id; paintPane(); } else uInstall(id); return true; } // Core / OS / Supervisor restart HA: ask first
     if (a === 'updall') { st.ucf = 'all'; paintPane(); return true; } if (a === 'updallgo') { uInstallAll(); return true; }
     if (a === 'updgo') { uInstall(st.sub.slice(4)); return true; } if (a === 'updcancel') { st.ucf = null; paintPane(); return true; }
-    if (a === 'updurl') { window.open(t.dataset.url, '_blank', 'noopener'); return true; } if (a === 'updgh') { const g = hvGhRel.newer(); if (g && g.url) window.open(g.url, '_blank', 'noopener'); return true; }
+    if (a === 'updurl') { window.open(t.dataset.url, '_blank', 'noopener'); return true; } if (a === 'updgh') { const g = hvGhRel.get(); if (g && g.url) window.open(g.url, '_blank', 'noopener'); return true; }
     return false; };
   // the browser's own battery (Chrome / Android; Safari has none), live while open
   const aboutLive = () => { if (st.batP) return; st.batP = true; if (!navigator.getBattery) { st.batNo = true; if (st.sub === 'about') paintPane(); return; }
