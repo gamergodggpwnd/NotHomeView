@@ -72,9 +72,10 @@ New additions to your home dashboard, from December 1 to 11, 2026.
 * **Redesigned Home app** for your devices (My Home), with status tiles, cameras and scenes.
 * **Smoother Controls swipe**.
 
-### v2.0.7
-* A profile's own Home Screen wallpaper now stays with that profile instead of showing the shared wallpaper.
-* A profile's own screensaver face is no longer overridden by the shared Face Schedule.
+### v2.0.8
+* New Christmas (Frosted Dawn) Home Screen wallpaper and matching Christmas screensaver face, with automatic Day and Night transitions, falling snow behind cards and labels, and Home Screen snow caps on app icons, widgets, and the Activity Bar.
+* Animated winter scene with a log cabin and rising chimney smoke (warm glowing windows at night), a decorated Christmas tree (lit, with a glowing star at night), a snowman with subtle arm and scarf motion, a crescent moon, and Santa's sleigh and reindeer bobbing gently in the night sky. Animations respect Reduce Motion, and the wallpaper and face work with per-profile sync.
+* When Christmas is active, the Activity Bar moves below the weather info on the landscape Home Screen, and the screensaver clock is sized cleanly on portrait and phone screens.
 
 ### V2 screenshots
 
