@@ -10312,17 +10312,23 @@ const HV_XM = (() => {
       + '<radialGradient id="' + p + 'tglow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffcf70" stop-opacity=".35"/><stop offset="1" stop-color="#ffcf70" stop-opacity="0"/></radialGradient></defs>'
       + stars
       + (n ? '<circle cx="470" cy="56" r="40" fill="#cfdcff" opacity=".28" filter="url(#' + p + 'mg2)"/><circle cx="470" cy="56" r="24" fill="#eef2ff"/><circle cx="480" cy="49" r="20" fill="#0d1636"/>' : '<circle cx="975" cy="70" r="46" fill="#fff8e1" opacity=".55" filter="url(#' + p + 'bk2)"/>')
-      + (n ? '<g transform="translate(150,-12)">' + santa() + '</g>' : '')
       + '<path d="M0 640 C160 600 330 612 470 640 C640 672 820 612 1000 630 C1080 636 1140 628 1180 634 L1180 860 L0 860Z" fill="' + h1 + '"/>'
       + pines(31, 650, 40, 80, 64, pineC, pineO)
       + '<path d="M0 690 C200 660 380 684 560 676 C780 668 960 650 1180 674 L1180 860 L0 860Z" fill="' + h2 + '"/>'
       + '<path d="M0 756 C260 730 520 754 760 744 C960 736 1060 730 1180 748 L1180 860 L0 860Z" fill="' + h3 + '"/>'
-      + '<g transform="translate(44,668) scale(0.66) translate(-60,-648)">' + xtree(n, p) + cabin(n, p) + snowman(n) + '</g>'
-      + '</svg></div>';
+      + '</svg>'
+      + '<svg class="xm-vil" viewBox="28 470 252 212" preserveAspectRatio="xMinYMax meet" aria-hidden="true"><defs>'
+      + '<filter id="v' + p + 'wg" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="5"/></filter>'
+      + '<filter id="v' + p + 'soft2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2"/></filter>'
+      + '<radialGradient id="v' + p + 'spill" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#ffc46a" stop-opacity=".55"/><stop offset="1" stop-color="#ffc46a" stop-opacity="0"/></radialGradient>'
+      + '<radialGradient id="v' + p + 'tglow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffcf70" stop-opacity=".35"/><stop offset="1" stop-color="#ffcf70" stop-opacity="0"/></radialGradient></defs>'
+      + '<g transform="translate(44,668) scale(0.66) translate(-60,-648)">' + xtree(n, 'v' + p) + cabin(n, 'v' + p) + snowman(n) + '</g></svg>'
+      + (n ? '<svg class="xm-san" viewBox="600 0 232 106" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g transform="translate(150,-12)">' + santa() + '</g></svg>' : '')
+      + '</div>';
   }
   const CSS = '.xm{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1;contain:strict}'
     + '.xm-l{position:absolute;inset:0;transition:opacity 1.8s ease}'
-    + '.xm-art{position:absolute;inset:0;width:100%;height:100%;display:block}'
+    + '.xm-art{position:absolute;inset:0;width:100%;height:100%;display:block}.xm-vil,.xm-san{position:absolute;display:block;overflow:visible}.xm-vil{left:2.373%;bottom:16.83%;width:21.356%;height:25.854%}.xm-san{left:50.847%;top:0;width:19.661%;height:12.927%}@media (orientation:portrait){.xm-vil{left:2%;bottom:15%;width:40%;height:auto;aspect-ratio:252/212}.xm-san{left:auto;right:17%;top:1.2%;width:46%;height:auto;aspect-ratio:232/106}}@media (orientation:portrait) and (max-width:600px){.xm-san{right:21%;width:40%;top:1%}}@media (orientation:portrait) and (min-width:601px){.xm-vil{left:2%;bottom:13%;width:29%}}@media (orientation:portrait) and (max-width:600px){.xm-vil{left:1%;bottom:17.5%;width:27%}}.f.xmface .xm-vil{left:2%;bottom:15%;width:40%}'
     + '.xm .xm-snow{position:absolute;inset:0;width:100%;height:100%;display:block}'
     + '.xm[data-night="0"] .xm-n,.xm[data-night="1"] .xm-d{opacity:0}'
     + '.xm-arm,.xm-scarf,.xm-sm,.xm-santa{transform-box:view-box}'
@@ -10425,9 +10431,10 @@ const HV_XM = (() => {
   function home(hub) {
     const sr = hub.shadowRoot, bg = sr && sr.querySelector('.bg'); if (!bg) return;
     const md = hub._innerMode(), on = md.m === 'xmas' && !hub.hasAttribute('contained');
-    hub.toggleAttribute('xmas', on);
+    const wasX = hub.hasAttribute('xmas'); hub.toggleAttribute('xmas', on);
+    if (wasX !== on) { try { if (hub._g4Place) hub._g4Place(); } catch (e) {} }
     let S = hub._xm;
-    if (!on) { if (S) { S.destroy(); hub._xm = null; } caps(hub, false); if (hub._xmT) { clearInterval(hub._xmT); hub._xmT = null; } if (hub._xmMo) { hub._xmMo.disconnect(); hub._xmMo = null; } return; }
+    if (!on) { if (S) { S.destroy(); hub._xm = null; } caps(hub, false); if (wasX) { try { if (hub._g4Place) hub._g4Place(); } catch (e) {} } if (hub._xmT) { clearInterval(hub._xmT); hub._xmT = null; } if (hub._xmMo) { hub._xmMo.disconnect(); hub._xmMo = null; } return; }
     if (!sr.querySelector('style[data-xmcap]')) { const s = document.createElement('style'); s.setAttribute('data-xmcap', ''); s.textContent = CAP_CSS; sr.appendChild(s); }
     if (!S || !S.el.isConnected) { if (S) S.destroy(); S = hub._xm = mount(bg, { paused: () => { try { return hub._ssHeld && hub._ssHeld(); } catch (e) { return false; } } }); }
     const n = night(hub); S.setNight(n); caps(hub, true, n);
@@ -11344,6 +11351,9 @@ h2{margin:0 36px 4px 0;font-size:24px;font-weight:700;letter-spacing:-.02em}
       this._g4FitBatt(n); return;
     }
     put(l, cLeft, cTop); putN(phone ? (W - barW) / 2 : pLeft, pTop);
+    // Christmas: on landscape the Activity Bar sits just below the weather line, so the cabin, tree and snowman stay clear.
+    try { if (!phone && vis && this.hasAttribute('xmas')) { const wr = w.getBoundingClientRect(), wx = l.querySelector('.g4w'), wb = (wx && wx.getClientRects().length ? wx : l).getBoundingClientRect();
+        const y = Math.round(wb.bottom - wr.top + Math.max(12, 18 * g.s)); if (y + BH <= H - 8) { n.style.top = y + 'px'; if (dt) dt.style.top = (y + BH + 8) + 'px'; } } } catch (e) {}
     this._g4FitBatt(n);
   }
   _g4FitBatt(n) { const run = () => { const car = n && n._car; if (!car) return; for (const k of car.keys) { const el = car.pool.get(k); if (el && el.isConnected) hvBattFitSub(el); } };
@@ -15367,7 +15377,7 @@ const HV_SS_FACE_CSS = `
 .f.xmface{background:#0d1638}
 .f.xmface .xmc{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;transition:color 1.8s ease}
 .f.xmface .xm-gr{font-size:2.3cqh;font-weight:600;letter-spacing:.14em;margin-bottom:2.2cqh;opacity:.8}
-.f.xmface .xm-ck{font-size:28.8cqh;font-weight:600;line-height:.95;letter-spacing:-.045em;font-feature-settings:"tnum" 1}
+.f.xmface .xm-ck{font-size:min(28.8cqh,30cqw);font-weight:600;line-height:.95;letter-spacing:-.045em;font-feature-settings:"tnum" 1}
 .f.xmface .xm-mt{margin-top:2.7cqh;font-size:3.65cqh;font-weight:500;display:flex;align-items:center;gap:1.4cqh}
 .f.xmface .xm-dot{opacity:.55}.f.xmface .xm-mt.nowx .xm-dot,.f.xmface .xm-mt.nowx .xm-wx{display:none}
 .f.xmface .xmc{color:#24303e}.f.xmface .xm-mt{color:#2c3a4c}
