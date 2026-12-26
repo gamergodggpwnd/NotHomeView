@@ -8911,8 +8911,8 @@ const HV_SET_PAGES = [
   { id: 'photos', t: 'Photos & Background', i: 'mdi:image-multiple', c: '#32ade6', g: 1, d: 'The pictures on the Home Screen, the blurred background behind it and the Photos tile.',
     sec: [{ h: 'Photos', f: ['photo_source_mode', 'photo_source', 'photo_interval', 'photo_order'] }, { f: ['@wpnote'] },
       { h: 'Photos tile', f: ['photo_tap', 'photo_label', 'photo_viewer_nav', 'photo_viewer_swipe', 'photo_viewer_add', 'photo_gallery_upload', 'photo_viewer_pause'] }] },
-  { id: 'screensaver', t: 'Wallpaper', i: 'mdi:wallpaper', c: '#5856d6', g: 1, d: 'The screensaver (Outer) and the Home Screen background behind the apps (Inner), and how the screensaver starts.', // id kept for links
-    sec: [{ bare: true, f: ['@wallpair'] }, { f: ['profile_sync_wallpaper'] }, { f: ['swipe_screensaver', 'ss_hold'] }, { f: ['@wallpanel'] }, { h: 'Home Screen background', f: ['photo_backdrop', 'bg_freeze', 'wallpaper', 'dim'] }] }, // the style carousel + its colours (screensaver_style / screensaver_colors)
+  { id: 'screensaver', t: 'Wallpaper & Screensaver', i: 'mdi:wallpaper', c: '#5856d6', g: 1, d: 'The screensaver (Outer) and the Home Screen background behind the apps (Inner), and how the screensaver starts.', // id kept for links
+    sec: [{ bare: true, f: ['@wallpair'] }, { f: ['profile_sync_wallpaper'] }, { f: ['swipe_screensaver', 'ss_hold'] }, { bare: true, f: ['@wpss'] }, { h: 'Home Screen background', f: ['photo_backdrop', 'bg_freeze', 'wallpaper', 'dim'] }] }, // the style carousel + its colours (screensaver_style / screensaver_colors)
   { id: 'faces', t: 'Faces', i: 'mdi:clock-time-four-outline', c: '#5e5ce6', g: 1, d: 'Face Schedule: which screensaver face shows in the morning, day, evening and night, and the Nightstand when the room is dark.',
     sec: [{ f: ['profile_sync_wallpaper'] }, { bare: true, f: ['@facesched'] }] },
   { id: 'gestures', t: 'Gestures', i: 'mdi:gesture-swipe', c: '#34c759', g: 1, d: 'Swipes on the Home Screen.',
@@ -8942,7 +8942,7 @@ const HV_SET_PAGES = [
 const HV_SET_ACTS = {
   '@edit': { l: 'Edit Home Screen', h: 'Closes Settings and turns on Home Assistant\'s edit mode for this page (kiosk-mode off): rearrange tiles, Add App, and open a card\'s own editor.', i: 'mdi:pencil' },
   '@setup': { l: 'Create NotHomeView dashboard', h: 'Make a new NotHomeView dashboard from your own devices (adds a dashboard; this one is not changed).', i: 'mdi:view-dashboard-edit' },
-  '@wallpanel': { l: 'Wallpaper & clock settings', h: 'This dashboard\'s Wallpanel screensaver: photos, timing, clock.', i: 'mdi:monitor-shimmer' },
+  '@wpss': { l: 'Screensaver settings' }, '@wallpanel': { l: 'Wallpaper & clock settings', h: 'This dashboard\'s Wallpanel screensaver: photos, timing, clock.', i: 'mdi:monitor-shimmer' },
   '@sidecards': { l: 'Extra tile cards', h: 'Pick the cards beside Photos (Add card) in the Home Screen card\'s editor.', i: 'mdi:card-plus-outline' },
   '@about': { l: 'About', h: 'This device, Home Assistant and NotHomeView versions, Wi-Fi network, battery.', i: 'mdi:information-outline', nav: true },
   '@update': { l: 'Software Update', h: 'Home Assistant updates: Core, OS, Supervisor, add-ons, HACS, NotHomeView release. Check now, install.', i: 'mdi:cellphone-arrow-down', nav: true },
@@ -9324,7 +9324,7 @@ function hvOpenSettings(hub, app, from, goTo) {
       if (a.ww) { const ok = hvWwSupport(), miss = a.ww === 'homey' && HVWW.hmOk === false, on = ok && hvWwPh(a.ww);
         if (ok && a.ww === 'homey' && HVWW.hmOk == null) hvWwHmCheck().then(() => { if (root && root.isConnected) paintPane(); });
         const why = !ok ? 'Not available on this device (iPhone / iPad). Use the mic button instead.' : miss ? 'Needs its wake word model (wakeword/hey_homey.onnx, next to homeview-cards.js): see the wake word README.' : a.h;
-        return `<div class="r" data-wwr="${k}"><span class="l">${esc(a.l)}</span><button class="sw" role="switch" data-ww="${a.ww}" aria-checked="${on}" aria-label="${esc(a.l)} wake word on this device"${!ok || miss ? ' disabled' : ''}></button><small>${esc(why)}</small></div>`; } if (a.wp) return `<div class="r stk" data-k="@wallpair" aria-label="${esc(a.l)}"><div data-wpair></div></div>`; if (a.face) return `<div class="r stk" data-k="assistant_face" aria-label="${esc(a.l)}"><div data-fpick></div></div>`; if (a.pick) return `<div class="r stk" data-k="${k}" aria-label="${esc(a.l)}"><div data-sspick></div></div>`;
+        return `<div class="r" data-wwr="${k}"><span class="l">${esc(a.l)}</span><button class="sw" role="switch" data-ww="${a.ww}" aria-checked="${on}" aria-label="${esc(a.l)} wake word on this device"${!ok || miss ? ' disabled' : ''}></button><small>${esc(why)}</small></div>`; } if (k === '@wpss') return `<div class="r stk" data-k="@wpss" aria-label="Screensaver timing, clock, screen and behaviour"><div data-wpss></div></div>`; if (a.wp) return `<div class="r stk" data-k="@wallpair" aria-label="${esc(a.l)}"><div data-wpair></div></div>`; if (a.face) return `<div class="r stk" data-k="assistant_face" aria-label="${esc(a.l)}"><div data-fpick></div></div>`; if (a.pick) return `<div class="r stk" data-k="${k}" aria-label="${esc(a.l)}"><div data-sspick></div></div>`;
       if (a.nav) { const n = k === '@update' ? hvUpdCount(H()) : 0; return `<button class="r act nav" data-act="${k.slice(1)}" aria-label="${esc(a.l)}${n ? ', ' + n + ' available' : ''}"><span class="sq" style="--c:#8e8e93"><ha-icon icon="${a.i}"></ha-icon></span><span class="tx"><span class="l">${esc(a.l)}</span></span>${n ? `<span class="bdg">${n}</span>` : ''}<ha-icon class="ch" icon="mdi:chevron-right"></ha-icon></button>`; }
       const off = k === '@wallpanel' && !customElements.get('wallpanel-view') ? ' disabled' : (k === '@sidecards' || k === '@setup') && (dis || st.nohub) ? ' disabled' : '';
       return `<button class="r act" data-act="${k.slice(1)}"${off}><span class="sq" style="--c:var(--blue)"><ha-icon icon="${a.i}"></ha-icon></span>${tx}<ha-icon class="ch" icon="mdi:chevron-right"></ha-icon></button>`; }
@@ -9386,7 +9386,7 @@ function hvOpenSettings(hub, app, from, goTo) {
     const extra = [
       { key: 'photos', name: 'Photos', icon: 'mdi:image-multiple', color: '#32ade6', page: 'photos', blurb: 'The pictures on the Home Screen and the Photos tile.' },
       { key: 'homey', name: 'Homey', icon: 'mdi:home-variant', color: '#7c5cff', page: 'layout', blurb: 'The animated Homey tile on the Home Screen.' },
-      { key: 'wallpaper', name: 'Wallpaper', icon: 'mdi:wallpaper', color: '#5856d6', page: 'screensaver', blurb: 'The screensaver and the Home Screen background.' }
+      { key: 'wallpaper', name: 'Wallpaper & Screensaver', icon: 'mdi:wallpaper', color: '#5856d6', page: 'screensaver', blurb: 'The screensaver and the Home Screen background.' }
     ];
     const cat = HUB_APP_CATALOG.map(c => ({ key: c.key, name: c.name, icon: c.icon, color: c.color_from || '#8e8e93', page: map[c.key] || '', blurb: c.kind === 'navigate' ? 'Opens the ' + c.name + ' page.' : 'A NotHomeView app on the Home Screen.' }));
     return extra.concat(cat);
@@ -9519,12 +9519,92 @@ function hvOpenSettings(hub, app, from, goTo) {
     if (!ssPick || !inner || inner._dead) { ssPick = document.createElement('div'); ssPick.className = 'ssh'; ssPick.attachShadow({ mode: 'open' }).appendChild(hvSsPicker(ssShim, { mode: 'carousel', onPick: ssRefresh })); }
     box.appendChild(ssPick); const pk = ssPick.shadowRoot.firstElementChild; if (pk && pk._recenter) pk._recenter();
     let cf = box.querySelector('.hv-ss-custfaces'); if (!cf) { cf = document.createElement('button'); cf.className = 'hv-ss-custfaces'; cf.type = 'button'; cf.textContent = 'Customize faces…'; cf.style.cssText = 'display:block;margin:14px auto 4px;border:0;background:rgba(255,255,255,.12);color:#fff;font:600 15px/1 system-ui;padding:10px 18px;border-radius:20px;cursor:pointer'; cf.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); try { hvSsSwitch.openFromSettings(); } catch (e) {} }); box.appendChild(cf); } };
+
+/* Wallpaper & Screensaver (12/25): the Wallpanel screensaver timing, clock and screen & behaviour settings, moved from the old
+   "Wallpaper & clock settings" shortcut into Settings > Wallpaper & Screensaver. Same wallpanel: keys, defaults and save path as the
+   screensaver settings editor (SS_DEF, ssClock): only the changed keys are written onto a fresh copy of the dashboard config. */
+const HV_WPSS_CSS = `:host{display:block;font-family:${FONT};color:var(--fg,#fff);-webkit-tap-highlight-color:transparent}
+.gh{margin:20px 16px 8px;font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--fg2,rgba(235,235,245,.6))}
+.grp{background:var(--card,rgba(255,255,255,.08));border-radius:14px;overflow:hidden}
+.r{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 16px;box-sizing:border-box;position:relative;font-size:17px}
+.r + .r::before,.two + .r::before,.r + .two .r:first-child::before,.two + .two .r:first-child::before{content:'';position:absolute;left:16px;right:0;top:0;height:1px;background:var(--sep,rgba(255,255,255,.12))}
+.r.stk{flex-direction:column;align-items:stretch;gap:8px;padding-top:12px;padding-bottom:12px}
+.l{flex:1;min-width:0}
+.sl{display:flex;align-items:center;gap:12px}
+input[type=range]{flex:1;min-width:0;height:44px;margin:0;accent-color:#7a6cf0}
+.nb{flex:none;display:flex;align-items:center;gap:4px;color:var(--fg2,rgba(235,235,245,.6));font-variant-numeric:tabular-nums}
+.nb input{width:76px;height:44px;box-sizing:border-box;border:0;border-radius:10px;background:var(--fill,rgba(255,255,255,.10));color:inherit;font:inherit;font-size:17px;text-align:right;padding:0 8px;font-variant-numeric:tabular-nums}
+.nb input.wide{width:104px}
+small{display:block;font-size:13px;color:var(--fg2,rgba(235,235,245,.6))}
+select{height:44px;max-width:68%;flex:none;border:0;border-radius:10px;background:var(--fill,rgba(255,255,255,.10));color:inherit;font:inherit;font-size:16px;padding:0 10px}
+.sw{all:unset;flex:none;position:relative;width:51px;height:31px;border-radius:16px;background:rgba(120,120,128,.32);cursor:pointer;transition:background .2s}
+.sw::after{content:'';position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 2px 4px rgba(0,0,0,.2)}
+.sw[aria-checked=true]{background:#34c759}.sw[aria-checked=true]::after{transform:translateX(20px)}
+.sw:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #7a6cf0;outline-offset:2px}
+.two{display:grid;grid-template-columns:1fr 1fr}
+.msg{margin:8px 16px 0;font-size:13px;color:var(--fg2,rgba(235,235,245,.6))}.msg.err{color:#ff453a}
+@media (max-width:520px){.two{grid-template-columns:1fr}.two .r + .r::before{content:'';position:absolute;left:16px;right:0;top:0;height:1px;background:var(--sep,rgba(255,255,255,.12))}}`;
+function hvWpSsUI(H) {
+  const host = document.createElement('div'); host.className = 'wpssh';
+  const sr = host.attachShadow({ mode: 'open' });
+  const dash = ssDash();
+  let d = null, d0 = null, msg = '', msgK = '', busy = false;
+  const fetchCfg = () => { const m = { type: 'lovelace/config', force: true }; if (dash) m.url_path = dash; return H().callWS(m); };
+  const toData = wp => { const o = {}; for (const k of SS_PLAIN) o[k] = wp[k] !== undefined ? wp[k] : SS_DEF[k];
+    const { c } = ssClock(wp); o.clock_show = !!c && !ssClockHidden(c); o.clock_format = c && String(c.time_format) === '24' ? '24' : '12'; o.clock_seconds = !!(c && c.show_seconds); return o; };
+  const KEYS = ['enabled', 'idle_time', 'fade_in_time', 'clock_show', 'clock_format', 'clock_seconds', 'black_screen_after_time', 'keep_screen_on_time', 'fullscreen', 'hide_toolbar', 'hide_sidebar', 'disable_screensaver_on_browser_mod_popup', 'stop_screensaver_on_mouse_move', 'stop_screensaver_on_mouse_click'];
+  const changes = () => KEYS.filter(k => JSON.stringify(d0[k]) !== JSON.stringify(d[k]));
+  const apply = (wp, ch) => {
+    for (const k of SS_PLAIN) if (ch.includes(k)) wp[k] = d[k];
+    if (['clock_show', 'clock_format', 'clock_seconds'].some(k => ch.includes(k))) {
+      if (!Array.isArray(wp.cards)) wp.cards = [];
+      let { i, c } = ssClock(wp);
+      if (!c && d.clock_show) { c = { type: 'clock', clock_style: 'digital', clock_size: 'large', time_format: d.clock_format, show_seconds: !!d.clock_seconds, no_background: true }; wp.cards.unshift(c); i = 0; }
+      if (c) { c = JSON.parse(JSON.stringify(c)); wp.cards[i] = c;
+        if (ch.includes('clock_format')) c.time_format = d.clock_format;
+        if (ch.includes('clock_seconds')) c.show_seconds = !!d.clock_seconds;
+        if (ch.includes('clock_show')) { if (!c.card_mod) c.card_mod = {}; let st = c.card_mod.style; if (typeof st === 'string') st = { '.': st }; else st = Object.assign({}, st || {});
+          let dot = (st['.'] || '').split(SS_CLOCK_OFF).join(''); if (!d.clock_show) dot += SS_CLOCK_OFF; if (dot) st['.'] = dot; else delete st['.']; c.card_mod.style = st; } }
+    }
+    return wp; };
+  const save = async () => {
+    if (busy || !d) return; const ch = changes(); if (!ch.length) return; busy = true;
+    try { const cfg = await fetchCfg(); const wp = apply(JSON.parse(JSON.stringify(cfg.wallpanel || {})), ch);
+      const out = Object.assign({}, cfg, { wallpanel: wp }); const m = { type: 'lovelace/config/save', config: out }; if (dash) m.url_path = dash;
+      await H().callWS(m); d0 = toData(wp); d = Object.assign({}, d0); msg = 'Saved'; msgK = '';
+    } catch (e) { msg = 'Not saved: ' + ((e && (e.message || e.code)) || e); msgK = 'err'; }
+    busy = false; paint(); };
+  const sw = (k, l) => `<div class="r"><span class="l">${l}</span><button class="sw" role="switch" data-b="${k}" aria-checked="${d[k] === true}" aria-label="${l}"></button></div>`;
+  const num = (k, min, max, step, wide) => `<span class="nb"><input type="number" inputmode="decimal" data-n="${k}" min="${min}" max="${max}" step="${step}" value="${esc(d[k] ?? '')}" aria-label="${esc(SS_LABELS[k])} seconds"${wide ? ' class="wide"' : ''}>s</span>`;
+  const slider = (k, min, max, step, help) => `<div class="r stk"><span class="l">${esc(SS_LABELS[k])}</span><div class="sl"><input type="range" data-s="${k}" min="${min}" max="${Math.max(max, +d[k] || 0)}" step="${step}" value="${esc(+d[k] || 0)}" aria-label="${esc(SS_LABELS[k])}">${num(k, min, Math.max(max, +d[k] || 0), step)}</div>${help ? `<small>${help}</small>` : ''}</div>`;
+  const paint = () => {
+    if (!d) { sr.innerHTML = `<style>${HV_WPSS_CSS}</style><div class="msg${msgK ? ' ' + msgK : ''}">${esc(msg || 'Loading screensaver settings…')}</div>`; return; }
+    sr.innerHTML = `<style>${HV_WPSS_CSS}</style>
+<div class="gh">Screensaver timing</div><div class="grp">${sw('enabled', 'Screensaver on')}${slider('idle_time', 10, 1800, 10, 'Seconds without touching the screen.')}${slider('fade_in_time', 0, 10, 0.5)}</div>
+<div class="gh">Clock</div><div class="grp">${sw('clock_show', 'Show the clock')}<div class="r"><span class="l">Time format</span><select data-sel="clock_format" aria-label="Time format"><option value="12"${d.clock_format === '12' ? ' selected' : ''}>12-hour (AM/PM hidden)</option><option value="24"${d.clock_format === '24' ? ' selected' : ''}>24-hour</option></select></div>${sw('clock_seconds', 'Seconds')}</div>
+<div class="gh">Screen &amp; behaviour</div><div class="grp">${slider('black_screen_after_time', 0, 7200, 60)}<div class="r stk"><span class="l">${esc(SS_LABELS.keep_screen_on_time)}</span><div class="sl" style="justify-content:flex-end">${num('keep_screen_on_time', 0, 604800, 60, true)}</div><small>Seconds (86400 = a day). Uses the screen wake lock.</small></div>
+<div class="two">${sw('fullscreen', 'Full screen')}${sw('hide_toolbar', 'Hide the top bar')}</div><div class="two">${sw('hide_sidebar', 'Hide the sidebar')}${sw('disable_screensaver_on_browser_mod_popup', 'Not while a popup is open')}</div><div class="two">${sw('stop_screensaver_on_mouse_move', 'Stop on mouse move')}${sw('stop_screensaver_on_mouse_click', 'Stop on tap / click')}</div></div>
+${msg ? `<div class="msg${msgK ? ' ' + msgK : ''}">${esc(msg)}</div>` : ''}`;
+    sr.querySelectorAll('[data-b]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.b; d[k] = !(d[k] === true); paint(); save(); }));
+    sr.querySelectorAll('[data-sel]').forEach(s => s.addEventListener('change', () => { d[s.dataset.sel] = s.value; save(); }));
+    sr.querySelectorAll('[data-s]').forEach(s => { const k = s.dataset.s; s.addEventListener('input', () => { const n = sr.querySelector(`[data-n="${k}"]`); if (n) n.value = s.value; });
+      s.addEventListener('change', () => { d[k] = +s.value; save(); }); });
+    sr.querySelectorAll('[data-n]').forEach(n => n.addEventListener('change', () => { const k = n.dataset.n; let v = +n.value; if (!isFinite(v)) v = d0[k];
+      const lo = +n.min, hi = +n.max; v = Math.min(hi, Math.max(lo, v)); d[k] = v; paint(); save(); }));
+  };
+  paint();
+  (async () => { try { const h = H(); if (!h || !h.callWS) throw new Error('Home Assistant is not ready'); const cfg = await fetchCfg(); d0 = toData(cfg.wallpanel || {}); d = Object.assign({}, d0); msg = ''; }
+    catch (e) { msg = 'Could not read this dashboard\'s config: ' + ((e && (e.message || e.code)) || e); msgK = 'err'; } paint(); })();
+  return host;
+}
+
   // Wallpaper: the CURRENT pair and the Outer / Inner pages (hvWallpaperUI), each in its own shadow root
   const wpCtx = { H: () => H(), cfg: () => data(), save: (k, v) => save(k, v), hub: () => live(), go: v => subGo(v), flash: (m, e) => flash(m, e), wallpanel: () => act('wallpanel'),
     refresh: () => paintPane(), ssRefresh: () => ssRefresh(), get admin() { return !!(H().user && H().user.is_admin); }, get ro() { return ro(); } };
   const wpMount = () => { if (!pane) return; const a = pane.querySelector('[data-wpair]'), b = pane.querySelector('[data-wpsub]'); if (!a && !b) return; const ui = hvWallpaperUI(wpCtx);
     const put = (box, el) => { const h0 = document.createElement('div'); h0.className = 'wph'; const r = h0.attachShadow({ mode: 'open' }); r.innerHTML = `<style>${HV_WP_CSS}${HV_SS_PICK_CSS}</style>`; r.appendChild(el); box.appendChild(h0); };
     if (a) put(a, ui.pair()); if (b) { const v = b.dataset.wpsub; put(b, v === 'wp-outer' ? ui.outerGallery() : v === 'wp-inner' ? ui.innerPage() : ui.styleSettings(v.slice(9))); } };
+  const wpssMount = () => { if (!pane) return; const box = pane.querySelector('[data-wpss]'); if (!box || box.firstChild) return; box.appendChild(hvWpSsUI(() => H())); };
   // Custom Apps: the list and the add / edit page (hvCustomAppsUI), in their own shadow root; the open page is kept across repaints
   const caCtx = { H: () => H(), cfg: () => data(), save: (k, v) => save(k, v), hub: () => live(), go: v => subGo(v), flash: (m, e) => flash(m, e),
     day: () => hvMode((st.cfg || {}).theme, H()) === 'day', get ro() { return ro(); } };
@@ -9690,7 +9770,7 @@ function hvOpenSettings(hub, app, from, goTo) {
     if (st.sub === 'about') { const c = st.cfg || {}, W = hvAboutPick(H(), 'wifi', c), B = hvAboutPick(H(), 'batt', c); o += '|' + sv(S, W.id) + sv(S, B.id) + (B.id ? sv(S, B.id.replace(/_battery_level$/, '_battery_state')) : '') + W.cands.length + B.cands.length + (H().config || {}).version; } return o; };
   const paintSide = () => { if (list) list.innerHTML = sideHtml(); };
   const shrinkAppsBack = () => { const bk = pane && pane.querySelector('.ph .bk[data-act="appsback"]'); if (!bk) return; const label = [...bk.childNodes].reverse().find(n => n.nodeType === 3 && /Apps & Integrations/.test(n.textContent || '')); if (!label) return; if (bk.scrollWidth > bk.clientWidth + 1) { label.textContent = 'Apps'; if (bk.getAttribute('aria-label') === 'Back to Apps & Integrations') bk.setAttribute('aria-label', 'Back to Apps'); } };
-  const paintPane = () => { if (!pane) return; root.classList.toggle('nt-on', !st.wide && st.page === 'activitybar' && !st.sub); const sy = pane.scrollTop; for (const f of forms.values()) f.remove(); if (ssPick) ssPick.remove(); if (fPick) fPick.remove(); pane.innerHTML = paneHtml(); ssMount(); fMount(); wpMount(); caMount(); fsMount(); pfMount(); ckMount(); abMount(); apMount(); pane.scrollTop = sy; formsMount(); if ((st.wide ? (st.page || 'general') : st.page) === 'apps') appsLoad(); pvPaint(hvBgLevel(st.cfg || {})); albCheck(); shrinkAppsBack(); };
+  const paintPane = () => { if (!pane) return; root.classList.toggle('nt-on', !st.wide && st.page === 'activitybar' && !st.sub); const sy = pane.scrollTop; for (const f of forms.values()) f.remove(); if (ssPick) ssPick.remove(); if (fPick) fPick.remove(); pane.innerHTML = paneHtml(); ssMount(); fMount(); wpMount(); wpssMount(); caMount(); fsMount(); pfMount(); ckMount(); abMount(); apMount(); pane.scrollTop = sy; formsMount(); if ((st.wide ? (st.page || 'general') : st.page) === 'apps') appsLoad(); pvPaint(hvBgLevel(st.cfg || {})); albCheck(); shrinkAppsBack(); };
   const paint = () => { if (!root) return;
     if (!st.ready) { root.classList.remove('pg'); list.innerHTML = '<div class="grp"><div class="empty">Loading…</div></div>'; pane.innerHTML = ''; return; }
     if (st.nohub) { root.classList.add('nohub', 'pg'); root.classList.remove('wide'); side.style.display = 'none';
@@ -11351,7 +11431,16 @@ h2{margin:0 36px 4px 0;font-size:24px;font-weight:700;letter-spacing:-.02em}
           const y = (W === 820 && H === 1180) ? (232.5 - sr.top + sc.scrollTop) : (t.getBoundingClientRect().top - sr.top + sc.scrollTop + t.getBoundingClientRect().height / 2 - BH / 2);
           putN(x, y);
         } }
-      else putN((W - barW) / 2, pTop);
+      else {
+        // Phone: sit the Activity Bar about 14 px above the home-indicator safe area (was a fixed 33 px above the card bottom, ~71 px above the screen bottom on 390x844).
+        if (phone && n && vis && (pc === 'bl' || pc === 'br')) {
+          try { const safeB = this._px('var(--hv-safe-bottom, env(safe-area-inset-bottom, 0px))') || 0;
+            const pr = n.offsetParent ? n.offsetParent.getBoundingClientRect() : w.getBoundingClientRect();
+            const y = Math.round(innerHeight - safeB - 14 - BH - pr.top);
+            if (y > pTop) pTop = y; } catch (e) {}
+        }
+        putN((W - barW) / 2, pTop);
+      }
       this._g4FlowPort(cTop, ch, (!tab && vis) ? pTop : null, blk, H, cc, pc);
       this._g4FitBatt(n); return;
     }
@@ -11378,7 +11467,7 @@ h2{margin:0 36px 4px 0;font-size:24px;font-weight:700;letter-spacing:-.02em}
       const hold = Math.max(0, Math.round(H - pTop + gapP));
       // Phones: the scrollport extends under the Activity Bar so tiles scroll behind it; padding-bottom
       // (hold) lets the last row scroll fully clear of the bar. The bar stays put on .w (not in the scroller). iPad is unchanged.
-      if (phone) { sbb = hold; sb = 0; } else { sbb = hold; sb = 0; }
+      if (phone) { sbb = hold + 6; sb = 0; } else { sbb = hold; sb = 0; }
     }
     const pad = g.mL || 16;
     w.style.setProperty('--g4st', st + 'px');
