@@ -5978,10 +5978,10 @@ const HUB_CSS = `:host{display:block;position:relative;font-family:${FONT};color
 .g1{font-weight:400;color:rgba(255,255,255,.82)} .g2{font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .av{all:unset;cursor:pointer;flex:none;width:var(--av,64px);height:var(--av,64px);border-radius:50%;box-sizing:border-box;padding:3px;
  background:var(--ring,linear-gradient(150deg,#c7b8ff,#8f7bf0));box-shadow:0 6px 18px rgba(0,0,0,.28);transition:transform .12s ease}
-.av:active{transform:scale(.95)}
+.av:active{transform:scale(.97)}
 .tr{display:flex;align-items:center;gap:calc(var(--av,64px) * .22);flex:none}
 .amic{all:unset;cursor:pointer;flex:none;width:calc(var(--av,64px) * .78);height:calc(var(--av,64px) * .78);border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 4px 14px rgba(0,0,0,.2);transition:transform .12s ease}
-.amic:active{transform:scale(.94)} .amic ha-icon{--mdc-icon-size:calc(var(--av,64px) * .4);display:flex}
+.amic:active{transform:scale(.97)} .amic ha-icon{--mdc-icon-size:calc(var(--av,64px) * .4);display:flex}
 .tpill{all:unset;cursor:pointer;display:flex;align-items:center;gap:6px;height:calc(var(--av,64px) * .6);padding:0 14px;border-radius:999px;background:rgba(255,159,10,.22);color:#ffb340;font-weight:700;font-variant-numeric:tabular-nums;font-size:calc(var(--av,64px) * .28);border:1px solid rgba(255,159,10,.35);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)} .tpill[hidden]{display:none} .tpill ha-icon{--mdc-icon-size:calc(var(--av,64px) * .32);display:flex}
 .av .pic{width:100%;height:100%;border-radius:50%;background:#2a2a40 center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:calc(var(--av,64px) * .4)}
 .mid{display:flex;gap:var(--cg2,40px);align-items:flex-start;flex:none}
@@ -6193,6 +6193,7 @@ function hvG4Status(hub, ev) { return hvG4Acts(hub, ev)[0] || null; }
 const HV_G4_CSS = `
 :host([g4]) .w{display:block;position:relative;height:var(--h,100vh);min-height:0;overflow:hidden}
 :host([g4]) .top{position:relative;justify-content:flex-end;min-height:var(--av,58px)}
+:host([g4]) .tr{gap:11px}:host([g4]) .amic{width:var(--av,64px);height:var(--av,64px);box-sizing:border-box}:host([g4]) .amic ha-icon{--mdc-icon-size:calc(var(--av,64px) * .46)}
 :host([g4]) .top .gr{display:none}
 :host([g4]) .apps.hg{position:absolute;left:var(--g4gl);top:var(--g4gt);width:max-content;margin:0;grid-auto-flow:row}
 :host([g4][g4sc]) .apps.hg{max-height:var(--g4G);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:none;padding:0 12px 12px;margin:0 -12px;touch-action:pan-y;-webkit-overflow-scrolling:touch}
@@ -11265,7 +11266,7 @@ h2{margin:0 36px 4px 0;font-size:24px;font-weight:700;letter-spacing:-.02em}
     set('--px', px + 'px'); set('--pt', Math.max(0, pt) + 'px'); set('--pb', pb + 'px'); set('--gap', gap + 'px'); set('--h', Math.floor(H) + 'px');
     set('--I', I + 'px'); set('--lfs', M.lfs + 'px'); set('--lh', M.lh + 'px'); set('--lg', M.lg + 'px'); set('--cg2', gx + 'px');
     set('--gn', String(N)); set('--gc', C + 'px'); set('--gr', M.R + 'px'); set('--gx', gx + 'px'); set('--gy', M.gy + 'px'); set('--hu', ((2 * C + gx) / 1.55).toFixed(1) + 'px');
-    const i0 = Math.min(Wc / 5.2, Number(c.max_icon) || 140); set('--gfs', Math.round(Math.max(15, Math.min(26, i0 * 0.2))) + 'px'); set('--av', (g4 ? Math.round(62 * g4.s) : Math.round(Math.max(44, Math.min(72, i0 * 0.56)))) + 'px');
+    const i0 = Math.min(Wc / 5.2, Number(c.max_icon) || 140); set('--gfs', Math.round(Math.max(15, Math.min(26, i0 * 0.2))) + 'px'); set('--av', (g4 ? ((g4.port && g4.W < 700) ? 46 : Math.max(52, Math.round(62 * g4.s))) : Math.round(Math.max(44, Math.min(72, i0 * 0.56)))) + 'px');
     this._g4Set(g4, rows);
     (this._sideEls || []).forEach(w => { w.classList.toggle('fit', !!w._fit); if (w._fit) requestAnimationFrame(() => this._fitTile(w)); });
     this._hwPaint(true); }
