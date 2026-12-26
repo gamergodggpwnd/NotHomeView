@@ -5715,8 +5715,9 @@ const SHEET_CSS = `:host{position:fixed;inset:0;z-index:9;font-family:${FONT};co
  box-shadow:0 -8px 32px rgba(0,0,0,.35);transform:translate3d(0,100%,0);contain:layout paint}
 .grab{position:absolute;left:0;right:0;top:0;height:34px;z-index:6;touch-action:none;cursor:grab}
 .grab::before{content:'';position:absolute;left:50%;top:7px;width:38px;height:5px;margin-left:-19px;border-radius:3px;background:rgba(255,255,255,.62);box-shadow:0 1px 4px rgba(0,0,30,.3)}
-.x{all:unset;cursor:pointer;position:absolute;top:12px;right:14px;z-index:7;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;
- background:rgba(120,120,128,.38);color:#fff;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.x{all:unset;cursor:pointer;position:absolute;top:8px;right:12px;z-index:7;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+ background:rgba(255,255,255,.12);color:#fff;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;transition:transform 140ms cubic-bezier(.23,1,.32,1)}
+.x:active{transform:scale(.97)}
 .x ha-icon{--mdc-icon-size:20px;display:flex}
 .bd{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;box-sizing:border-box;padding:52px var(--spx,16px) 16px}
 .bd > .cw{margin-bottom:8px}
@@ -5748,14 +5749,18 @@ function hvSheet(o) { // o: { parent, launch() -> [els], label, bg, build(bd, fr
   const sideL = o.side === 'left'; // swipe-open Home: the sheet comes from the left (moving right), instead of up from the bottom
   const L = () => (o.launch ? o.launch() : []).filter(Boolean), H = () => sh.offsetHeight || vh, W = () => sh.offsetWidth || vw, MAX = () => sideL ? W() : H();
   let dyNow = 0, closed = false, closeAt = 0;
-  const apply = (dy, anim, dur) => { dyNow = dy; const m = MAX(), p = Math.max(0, Math.min(1, 1 - dy / m)), d = (dur || 0.45) + 's ' + SHEET_EASE;
-    sh.style.transition = anim ? 'transform ' + d : 'none'; sh.style.transform = sideL ? `translate3d(${(-dy).toFixed(1)}px,0,0)` : `translate3d(0,${dy.toFixed(1)}px,0)`;
+  const rmSheet = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+  const apply = (dy, anim, dur) => { dyNow = dy; const m = MAX(), p = Math.max(0, Math.min(1, 1 - dy / m)), d = (dur || 0.24) + 's ' + SHEET_EASE, rm = rmSheet();
+    const sc = rm ? 1 : (0.95 + 0.05 * p);
+    sh.style.transition = anim ? (rm ? 'opacity ' + d : 'transform ' + d + ', opacity ' + d) : 'none';
+    sh.style.transform = rm ? 'none' : (sideL ? `translate3d(${(-dy).toFixed(1)}px,0,0) scale(${sc.toFixed(4)})` : `translate3d(0,${dy.toFixed(1)}px,0) scale(${sc.toFixed(4)})`);
+    sh.style.opacity = rm ? p.toFixed(3) : '1';
     scrim.style.transition = anim ? 'opacity ' + d : 'none'; scrim.style.opacity = p.toFixed(3);
     for (const el of L()) { el.style.transition = anim ? `transform ${d}, border-radius ${d}` : 'none'; el.style.transformOrigin = sideL ? '100% 50%' : '50% 0';
       el.style.transform = p > 0.002 ? (sideL ? `translate3d(${(28 * p).toFixed(1)}px,0,0)` : `translate3d(0,${(safeT * 0.6 * p + 8 * p).toFixed(1)}px,0) scale(${(1 - 0.075 * p).toFixed(4)})`) : ''; el.style.borderRadius = p > 0.002 ? Math.round(18 * p) + 'px' : ''; } };
   const frame = () => { const r = sh.getBoundingClientRect(); return { x: r.left, y: r.top, w: sh.offsetWidth, h: sh.offsetHeight }; };
   apply(MAX(), false); const api = o.build ? o.build(bd, frame) || {} : {};
-  sh.getBoundingClientRect(); requestAnimationFrame(() => requestAnimationFrame(() => apply(0, true, 0.5)));
+  sh.getBoundingClientRect(); requestAnimationFrame(() => requestAnimationFrame(() => apply(0, true, 0.24)));
   setTimeout(() => dispatchEvent(new Event('hv-layout')), 60); setTimeout(() => dispatchEvent(new Event('hv-layout')), 560);
   const key = k => { if (k.key === 'Escape' && !sr.querySelector('homeview-room-picker') && !hvDialogOpen()) close(); };
   const dropGrab = () => { try { grab.removeEventListener('pointerdown', onGrabDown, { capture: true }); grab.removeEventListener('pointerup', onGrabUp, { capture: true }); grab.removeEventListener('dblclick', onGrabDbl); } catch (e) {} };
@@ -5763,7 +5768,7 @@ function hvSheet(o) { // o: { parent, launch() -> [els], label, bg, build(bd, fr
     const now = Date.now(); if (closeAt && now - closeAt < 400) return;
     try { host.__hvCloses = (host.__hvCloses || 0) + 1; window.__hvSheetCloses = (window.__hvSheetCloses || 0) + 1; } catch (e) {}
     if (typeof o.beforeClose === 'function') { let keep = false; try { keep = o.beforeClose() === false; } catch (e) {} if (keep) { closeAt = now; apply(0, true, 0.32); return; } }
-    closed = true; dropGrab(); removeEventListener('keydown', key); const dur = Math.max(0.2, 0.36 * (1 - dyNow / MAX()));
+    closed = true; dropGrab(); removeEventListener('keydown', key); host.style.pointerEvents = 'none'; const dur = 0.17;
     apply(MAX(), true, dur); setTimeout(() => { for (const el of L()) { el.style.transition = ''; el.style.transform = ''; el.style.borderRadius = ''; el.style.transformOrigin = ''; }
       host.remove(); fabs.forEach(f => { f.style.visibility = ''; }); if (o.onClose) o.onClose(); }, dur * 1000 + 30); };
   sr.querySelector('.x').addEventListener('click', close); addEventListener('keydown', key);
@@ -6288,7 +6293,7 @@ const HV_AP_CSS = `
 :host([ap]) .av .pic:not([style]){background:linear-gradient(140deg,#8a7ff0,#3f3399);color:#fff}
 :host([ap=day]) .ico{box-shadow:0 1px 2px rgba(0,0,0,.06),0 8px 20px rgba(30,30,60,.12)}:host([ap=day]) .ssp{background:rgba(60,60,67,.3)}
 :host([ap=night]) .amic{background:#2c2c2e;border-color:rgba(255,255,255,.08);-webkit-backdrop-filter:none;backdrop-filter:none}
-:host([ap=night]) .g4n{background:var(--ap-tile,#1c1c1e);color:#f5f5f7;--g4bg:var(--ap-tile,#1c1c1e);--g4i2:#b8b8b8;--g4ac:#d9d3ff;box-shadow:0 8px 24px rgba(0,0,0,.4),0 0 0 1px rgba(255,255,255,.06);-webkit-backdrop-filter:none;backdrop-filter:none}:host([ap=night]) .g4pp{background:rgba(255,255,255,.1)}
+:host([ap=night]) .g4n{background:rgba(20,22,28,.90);color:#f5f5f7;--g4bg:rgba(20,22,28,.90);--g4i2:#c9d1e0;--g4ac:#d9d3ff;box-shadow:0 0 0 1px rgba(255,255,255,.16);-webkit-backdrop-filter:none;backdrop-filter:none}:host([ap=night]) .g4pp{background:rgba(255,255,255,.1)}
 :host([ap=night]) .pw,:host([ap=night]) .hw[data-ty="calendar"] .hwi{background:var(--ap-tile,#1c1c1e);box-shadow:0 0 0 1px rgba(255,255,255,.06)}:host([ap=night]) .ico{box-shadow:0 0 0 1px rgba(255,255,255,.08)}
 :host([ap]) .g4t{font-weight:var(--ap-num,700)}
 :host([ap]) .lb,:host([ap]) .gr{font-size:calc(var(--lfs,17px) * var(--ap-ts,1))}:host([ap]) .gr{font-size:calc(var(--gfs,22px) * var(--ap-ts,1))}:host([g4][ap]) .gr{font-size:calc(20px * var(--g4s,1) * var(--ap-ts,1))}:host([g4][ap]) .g4g{font-size:calc(20px * var(--g4s,1) * var(--ap-ts,1))}
@@ -11373,7 +11378,7 @@ h2{margin:0 36px 4px 0;font-size:24px;font-weight:700;letter-spacing:-.02em}
       const hold = Math.max(0, Math.round(H - pTop + gapP));
       // Phones: the scrollport extends under the Activity Bar so tiles scroll behind it; padding-bottom
       // (hold) lets the last row scroll fully clear of the bar. The bar stays put on .w (not in the scroller). iPad is unchanged.
-      if (phone) { sbb = 0; sb = hold; } else { sbb = hold; sb = 0; }
+      if (phone) { sbb = hold; sb = 0; } else { sbb = hold; sb = 0; }
     }
     const pad = g.mL || 16;
     w.style.setProperty('--g4st', st + 'px');
@@ -11385,7 +11390,7 @@ h2{margin:0 36px 4px 0;font-size:24px;font-weight:700;letter-spacing:-.02em}
     let R = g.C;
     if (phone && rows > 0 && avail > 0) {
       // First screen shows 4 rows with the Activity Bar, or 5 rows when the bar is empty and hidden. Extra packed rows scroll. iPad is unchanged.
-      const vis = Math.max(1, Math.min(rows, phoneBar ? 4 : 5));
+      const vis = Math.max(1, Math.min(rows, phoneBar ? 5 : 5));
       const fit = Math.floor((avail - (clockH + gap + Math.max(0, vis - 1) * g.g)) / vis);
       if (fit > 0) R = Math.max(44, fit);
     } else if (rows > 0 && natural < avail) {
@@ -13028,8 +13033,10 @@ h1{margin:0;font-size:44px;font-weight:700;letter-spacing:-.5px;line-height:1.15
 .more ha-icon{--mdc-icon-size:22px}
 .pills{display:flex;gap:10px;margin:10px -10px -8px;padding:6px 10px 14px;overflow-x:auto;scrollbar-width:none}.pills::-webkit-scrollbar{display:none}
 .pill{flex:none;height:46px;min-width:104px;padding:0 18px;border-radius:23px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:20px;font-weight:500;cursor:default}
-.g{background:linear-gradient(150deg,rgba(255,255,255,.15) 0%,rgba(255,255,255,.07) 100%);border:1px solid rgba(255,255,255,.25);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),inset 0 0 0 .5px rgba(255,255,255,.06),0 10px 28px rgba(6,8,60,.26);-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%)}
-.on{background:linear-gradient(150deg,rgba(196,182,255,.46) 0%,rgba(160,140,250,.34) 100%)!important;border-color:rgba(225,215,255,.42)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 0 0 .5px rgba(255,255,255,.12),0 10px 28px rgba(50,30,160,.30)!important}
+.g{background:rgba(20,22,28,.90);border:1px solid rgba(255,255,255,.16);box-shadow:none;-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%)}
+:host([hv-day]) .g{background:#fff;border:1px solid rgba(60,60,67,.08);box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 22px rgba(60,40,110,.08);-webkit-backdrop-filter:none;backdrop-filter:none}
+.on{background:rgba(196,182,255,.28)!important;border-color:rgba(196,182,255,.55)!important;box-shadow:none!important}
+:host([hv-day]) .on{background:#cdc6ef!important;border-color:transparent!important;color:#3f3399!important;box-shadow:none!important}
 .pill ha-icon{--mdc-icon-size:24px}
 .sec h2{font-size:19px;font-weight:600;margin:22px 0 10px;display:flex;align-items:center;gap:6px}.sec h2 ha-icon{--mdc-icon-size:20px;color:rgba(255,255,255,.5)}.sec h2 small{font-size:14px;font-weight:400;color:rgba(255,255,255,.66)}
 .cams{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x mandatory}.cams::-webkit-scrollbar{display:none}
@@ -13040,14 +13047,18 @@ h1{margin:0;font-size:44px;font-weight:700;letter-spacing:-.5px;line-height:1.15
 .sc .i{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.16);flex:none}.sc .i ha-icon,.sc .i svg.hv-ico{--mdc-icon-size:19px}
 .sc span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .devs{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));grid-auto-rows:64px;grid-auto-flow:dense;gap:10px}
-.dv.r2{flex-direction:column;align-items:flex-start;justify-content:space-between;padding:12px 14px}.dv.r2 .t{flex:none}.dv.r2 .tp{position:absolute;right:14px;top:12px;font-size:28px}
+.dv.r2{flex-direction:column;align-items:flex-start;justify-content:space-between;padding:12px 14px}.dv.r2 .t{flex:none}.dv.r2 .tp{position:absolute;right:14px;top:12px;font-size:28px;font-variant-numeric:tabular-nums}
 :host([hv-arr]) .dv.hid{opacity:.35}:host([hv-arr]) .dv,:host([hv-arr]) .sc{pointer-events:none}
-.dv{position:relative;border-radius:16px;height:100%;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 12px;min-width:0;cursor:pointer;touch-action:manipulation}
+.dv{position:relative;border-radius:16px;height:100%;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 12px;min-width:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;transition:transform 140ms cubic-bezier(.23,1,.32,1)}
+.dv:active{transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){.dv{transition:none}.dv:active{transform:none}}
 .dv .i{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14);flex:none}.dv .i ha-icon,.dv .i svg.hv-ico{--mdc-icon-size:21px}
 .dv.on .i{background:#fff;color:#e8a92c}.dv.on.climate .i{color:#ff9f0a}
-.dv .t{min-width:0;flex:1}.dv .n{font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dv .s{font-size:13px;color:rgba(255,255,255,.66);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dv .t{min-width:0;flex:1}.dv .n{font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dv .s{font-size:13px;color:#c9d1e0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+:host([hv-day]) .dv .s{color:rgba(60,60,67,.72)}
+:host([hv-day]) .dv.on .s{color:rgba(63,51,153,.8)}
 .dv.on .s{color:rgba(255,255,255,.85)}.dv.un{opacity:.55}.dv.un .s{color:#ffb4a6}
-.dv.wide{grid-column:span 2}.dv .tp{font-size:22px;font-weight:300;flex:none}
+.dv.wide{grid-column:span 2}.dv .tp{font-size:22px;font-weight:500;flex:none;font-variant-numeric:tabular-nums}
 .dv .eye{display:none;position:absolute;top:-6px;left:-6px;width:24px;height:24px;border-radius:50%;background:#ff453a;color:#fff;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.4)}
 .dv .eye ha-icon{--mdc-icon-size:16px}
 .w.hiding .dv .eye{display:grid}.w.hiding .dv.hid{opacity:.35}.w.hiding .dv.hid .eye{background:#30d158}
